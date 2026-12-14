@@ -15,8 +15,8 @@ const wrapper = path.join(dir, 'bin/stob-claude.cjs');
 const tokenFile = path.join(dir, 'invitation');
 const packageDir = path.dirname(__dirname);
 const files = {
-  'extension/server/index.js': '71483943ab813a7955caee242114fccbc3fbf87824dc95f3fc7b50ed441e4022',
-  'extension/manifest.json': '2fa0c8f28e07a19aa538214475f086ddf688846ed0afe8505b215f5d94d75c10'
+  'extension/server/index.js': '3b47f7a829ba48657388007e691e0b52d21db135ecde0cca176dc8aedbc0fd79',
+  'extension/manifest.json': 'e9c35e628a3111c50b2724ace4bf0f6780d90beb406d174bf607816434a5a03d'
 };
 const subdirs = ['bin', 'extension', 'extension/server'];
 const usage = `Stob.AI onboarding · Node.js 20 or newer

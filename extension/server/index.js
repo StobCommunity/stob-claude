@@ -118,7 +118,7 @@ function validLink(value,q) {
   if (!exact(value,['status','quote_id','live','checkout_url']) || value.status !== 'open' ||
       value.quote_id !== q.quote_id || value.live !== q.live ||
       typeof value.checkout_url !== 'string' || value.checkout_url.length > 8192) return false;
-  const m = /^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_(test|live)_([a-zA-Z0-9]{3,180})(?:#([A-Za-z0-9._~%+/=-]+))?$/.exec(value.checkout_url);
+  const m = /^https:\/\/checkout\.stripe\.com\/[cg]\/pay\/cs_(test|live)_([a-zA-Z0-9]{3,180})(?:#([A-Za-z0-9._~%+/=-]+))?$/.exec(value.checkout_url);
   if (!m || m[1] !== (q.live ? 'live' : 'test') || value.checkout_url.includes(invitation)) return false;
   const fragment = decodeURIComponent(m[3] || '');
   return !unsafe(fragment) && !/[\x00-\x1f\x7f]/.test(fragment);

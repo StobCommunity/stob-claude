@@ -100,6 +100,8 @@ function mockTransport(scenario){
         const q={status:'open',quote_id:'d'.repeat(64),live,
           checkout_url:'https://checkout.stripe.com/c/pay/cs_'+(live?'live':'test')+'_OfflineOnly123#safe%20test'};
         if(scenario==='offline')return send(503,{code:'offline',error:poison});
+        if(scenario==='gPath')q.checkout_url=q.checkout_url.replace('/c/','/g/');
+        if(scenario==='badPath')q.checkout_url=q.checkout_url.replace('/c/','/h/');
         if(scenario==='otherQuote')q.quote_id='f'.repeat(64);
         if(scenario==='otherMode')q.live=true;
         if(scenario==='otherSession')q.checkout_url=q.checkout_url.replace('cs_test','cs_live');
@@ -390,7 +392,11 @@ if(process.argv[2]==='--offline-child'){
     assert.match(success(answers[1]).checkout_url,/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_live_/);
     assert.deepEqual(audit.map(x=>x.path),['/v1/onboard','/v1/quote','/v1/checkout']);
   });
-  for(const scenario of ['otherQuote','otherMode','otherSession','badUrl','query','fragment','unrelatedField','duplicateUrl','paid','offline']){
+  test('accept the verified second hosted Stripe path',async()=>{
+    const {answers}=await run([onboard(),approval()],'gPath',token,'yes');
+    assert.match(success(answers[1]).checkout_url,/^https:\/\/checkout\.stripe\.com\/g\/pay\/cs_test_/);
+  });
+  for(const scenario of ['badPath','otherQuote','otherMode','otherSession','badUrl','query','fragment','unrelatedField','duplicateUrl','paid','offline']){
     test('reject invalid Stripe checkout reply '+scenario+' without retries',async()=>{
       const {audit,answers}=await run([onboard(),approval()],scenario,token,'yes');
       assert.equal(audit.length,3);

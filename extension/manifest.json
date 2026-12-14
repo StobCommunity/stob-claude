@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "stob-onboarding",
   "display_name": "Stob.AI Onboarding",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Set up one business, review your quote and request a private Stripe Checkout link.",
   "long_description": "Enter your private Stob.AI invitation in settings. Your confirmed answers go to api.stob.ai. Choose email only or add LinkedIn. You can stop at the quote. In enabled workspaces, approve any priced domains separately and confirm your quote before requesting a Stripe link. You pay directly on Stripe. These tools cannot buy services or start campaigns.",
   "author": { "name": "Stob.AI" },

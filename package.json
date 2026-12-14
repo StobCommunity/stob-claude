@@ -1,6 +1,6 @@
 {
   "name": "stob-claude",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Stob.AI onboarding, quotes and Stripe link requests for Claude, Codex and OpenClaw",
   "type": "commonjs",
