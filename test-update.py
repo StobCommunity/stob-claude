@@ -1,4 +1,4 @@
-"""Offline migration checks. Run from a Git clone that includes 1.1.2."""
+"""Offline migration checks. Run from a Git clone that includes 1.1.2 and 1.2.0."""
 from pathlib import Path
 import os
 import secrets
@@ -17,6 +17,12 @@ BLOBS = {
     'extension/manifest.json': 'c5e92feea9039e970b61022d6507569dd2045b20',
     'extension/server/index.js': '35b24bd1473ec42a697f4e539847d8ad0f1585cb',
     'package.json': 'd8e74aebcb3b8b343813eb60b0fb7de7b2820024',
+}
+BLOBS_120 = {
+    LAUNCHER: '9098ae684d258d854109babb266b027feeba1272',
+    'extension/manifest.json': 'b9aaf7d96847c8dd812b41cbcfae85258dc9fcfc',
+    'extension/server/index.js': '5cee81aa7411ff4b41691fb7929de5b603ed14c8',
+    'package.json': '3ab73ccd993998db0d151c875bbbb4d4bd933623',
 }
 GUARD = r"""
 const fs = require('node:fs');
@@ -42,10 +48,12 @@ if (process.env.FAIL) {
 
 
 class Update(unittest.TestCase):
+    origins = BLOBS
+
     @classmethod
     def setUpClass(cls):
         cls.old = {name:subprocess.check_output(['git','cat-file','blob',oid], cwd=ROOT,
-                   env={**os.environ, 'GIT_NO_LAZY_FETCH':'1'}) for name,oid in BLOBS.items()}
+                   env={**os.environ, 'GIT_NO_LAZY_FETCH':'1'}) for name,oid in cls.origins.items()}
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix='Stob update ')
@@ -94,7 +102,7 @@ class Update(unittest.TestCase):
 
     def test_upgrade_preserves_invitation_and_repeat_is_noop(self):
         identity = self.secret.stat()
-        self.assertIn(b'1.2.0',self.update(True))
+        self.assertIn(b'1.3.0',self.update(True))
         self.assertFalse(self.lock.exists())
         self.assertTrue(self.secret.read_bytes() == self.token)
         self.assertEqual(self.secret.stat().st_ino,identity.st_ino)
@@ -115,6 +123,16 @@ class Update(unittest.TestCase):
                 file.write_bytes(original+b' ')
                 self.unchanged()
                 file.write_bytes(original)
+
+    def test_refuses_files_mixed_between_supported_versions(self):
+        other = BLOBS if self.origins is BLOBS_120 else BLOBS_120
+        for name,oid in other.items():
+            with self.subTest(name=name):
+                file = self.install/name
+                file.write_bytes(subprocess.check_output(['git','cat-file','blob',oid], cwd=ROOT,
+                    env={**os.environ, 'GIT_NO_LAZY_FETCH':'1'}))
+                self.unchanged()
+                file.write_bytes(self.old[name])
 
     def test_refuses_unsupported_layout_and_missing_installation(self):
         self.unchanged(args=('update','--codex'))
@@ -185,6 +203,10 @@ class Update(unittest.TestCase):
         self.assertTrue((self.lock/'old-1').read_bytes()==self.old['extension/manifest.json'])
         self.assertTrue(self.secret.read_bytes()==self.token)
         self.assertTrue((self.install/LAUNCHER).read_bytes()==self.old[LAUNCHER])
+
+
+class UpdateFrom120(Update):
+    origins = BLOBS_120
 
 
 if __name__ == '__main__':

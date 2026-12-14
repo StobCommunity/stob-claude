@@ -20,6 +20,9 @@ const instructions = [
   'Describe Email sequence as a series of emails and Individual email as a one-to-one introduction. Ask where qualified replies should go. Use Stob only for the Stob destination or the name of the CRM they volunteer. Never list vendors or imply a connection is active.',
   'Use onboard with the current revision, question keys and valid choices. Save only confirmed answers. Recheck progress after edits. For a new campaign ask one decision at a time. Never overwrite other campaigns to change one.',
   'Use the saved brief for a concise review of the target buyer, offer, exclusions, channels, sender and who takes replies. State what is still undecided. Check for changes before requesting a quote. Never invent results, connection status or availability.',
+  'Only after plan review, if the customer selected their CRM, offer an optional separate browser sign-in where available. Confirm the intended business with the customer first. Never require sign-in to show a price. A CRM choice does not grant access.',
+  'Use connect_crm only after the customer explicitly asks for a private link to connect or reconnect their CRM. Use the current revision. Present the exact link labelled Connect my CRM, mention its expiry, and ask the customer to check the business, account and permissions before consenting in their browser. Never open, shorten, copy elsewhere or forward the link. Never ask for a callback, code or password.',
+  'Use crm_status after sign-in. Report the connection and sync status separately. A link or a browser redirect cannot prove access or payment. Only connected confirms the connection. Only sync_enabled true confirms enabled sync. Sync requires verified payment and separate approval. Never claim records have been updated based on status alone. If unavailable, offer to continue without connecting.',
   'When the customer wants their price and the brief is complete, call quote. If domain pricing is pending, explain what Stob must check and stop. Show the first payment, monthly renewal, domains, expiry and terms separately. Identify TEST or LIVE and stop for review.',
   'A plan, domain count or price request grants no permission to order, send or collect payment. For priced domains get separate approval via approve_domains. Use checkout only on a subsequent explicit request for a payment link. Pass the exact quote_id and expected_revision. Never approve for the customer.',
   'Present the exact returned private URL as a link labelled Review and pay. Never alter, shorten, open or forward it. The customer pays on the secure checkout page. Never run a billing command for the customer.',
@@ -40,14 +43,16 @@ const answers = {
 };
 const billingFields = {expected_revision:revision,quote_id:{type:'string',pattern:'^[a-f0-9]{64}$'}};
 const fields = {status:{}, onboard:{expected_revision:revision, answers}, quote:{expected_revision:revision},
-                approve_domains:billingFields,checkout:billingFields};
+                approve_domains:billingFields,checkout:billingFields,
+                connect_crm:{expected_revision:revision},crm_status:{}};
 const billingAction = name => name === 'approve_domains' || name === 'checkout';
 const validId = id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id);
 const tools = catalog.map(({name, description}) => ({
   name, description,
   inputSchema:{type:'object', properties:fields[name], required:Object.keys(fields[name]), additionalProperties:false},
-  annotations:{readOnlyHint:name === 'status', destructiveHint:name === 'onboard' || billingAction(name),
-               idempotentHint:name === 'status' || name === 'checkout', openWorldHint:true}
+  annotations:{readOnlyHint:name === 'status' || name === 'crm_status',
+               destructiveHint:name === 'onboard' || billingAction(name),
+               idempotentHint:name === 'status' || name === 'crm_status' || name === 'checkout', openWorldHint:true}
 }));
 
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -56,7 +61,8 @@ const exact = (value, keys) => object(value) && Object.keys(value).length === ke
 const integer = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 const secret = /bearer\s+\S+|(?:sk|rk|rkcs|pk|cs)_(?:test|live)_|sk-[a-z\d_-]{16,}|pat\w{10,}\.|whsec_|ghp_|github_pat_|xox[bpa]-|-----BEGIN .*PRIVATE KEY|(?:password|api[_ -]?key|(?:access|auth|refresh)[_ -]?token|secret|cookie)\s*[:=]|(?:checkout|buy)\.stripe\.com|(?:access_token|checkout_url|payment_link)"\s*:/i;
 const validInvite = /^[A-Za-z0-9_-]{43,100}$/.test(invitation) && !secret.test(invitation);
-const unsafe = s => (invitation !== '' && s.includes(invitation)) || secret.test(s.normalize('NFKC'));
+const unsafe = s => (invitation !== '' && s.includes(invitation)) || secret.test(s.normalize('NFKC')) ||
+  /\/connect\/start\?|[?&]ticket=/i.test(s.normalize('NFKC'));
 const businessKeys = new Set('name website goal lead review offer audience min timing exclude excludes proof cta approver sendermode sender crm window'.split(' '));
 const accessKeys = new Set('owner backup pipeline queue inboxes liowner notify quote'.split(' '));
 const routeKeys = new Set(('name source when window recipient message second except sender service delivery campaign waitdays cycle gapmonths ' +
@@ -81,10 +87,10 @@ function validAnswer(k, v) {
 }
 function validCall(action, args) {
   if (!exact(args, Object.keys(fields[action]))) return false;
-  if (action === 'status') return true;
+  if (action === 'status' || action === 'crm_status') return true;
   if (!integer(args.expected_revision,revision.maximum)) return false;
   if (billingAction(action)) return validId(args.quote_id);
-  if (action === 'quote') return true;
+  if (action === 'quote' || action === 'connect_crm') return true;
   if (!object(args.answers)) return false;
   const entries = Object.entries(args.answers);
   return entries.length > 0 && entries.length <= 512 &&
@@ -131,8 +137,21 @@ const quoteKeys = ['quote_id','business','revision','live','currency','linkedin'
   'linkedin_senders','prospecting_credit_target','expires_at','terms'];
 const singleLine = (s,max) => typeof s === 'string' && s.trim().length > 0 && s.length <= max &&
   !/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/.test(s);
+function validCrmLink(value) {
+  if (!exact(value,['link','expiry']) || !singleLine(value.link,128) ||
+      !singleLine(value.expiry,40) || value.link.includes(invitation) || secret.test(value.link) ||
+      !/^https:\/\/api\.stob\.ai\/connect\/start\?ticket=[A-Za-z0-9_-]{43}$/.test(value.link) ||
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(value.expiry)) return false;
+  const ends = Date.parse(value.expiry);
+  return Number.isFinite(ends) && ends > Date.now() &&
+    new Date(ends).toISOString().slice(0,19) === value.expiry.slice(0,19);
+}
 function validResponse(action, args, value, reviewed) {
   if (action === 'checkout') return validLink(value,reviewed);
+  if (action === 'connect-crm') return validCrmLink(value);
+  if (action === 'crm-status') return exact(value,['status','sync_enabled']) &&
+    ['connected','pending','unavailable','not_selected','reconnect'].includes(value.status) &&
+    typeof value.sync_enabled === 'boolean' && (!value.sync_enabled || value.status === 'connected');
   if (!object(value) || unsafe(JSON.stringify(value)) || 'error' in value ||
       !integer(value.revision, revision.maximum)) return false;
   if (action === 'status' || action === 'onboard') {
@@ -175,6 +194,7 @@ const retry = 'The request could not be verified. Check status before retrying.'
 function problem(status, code) {
   if (status === 401 || status === 403) return failed('Check the private invitation in settings or contact Stob.');
   if (status === 429) return failed('Please wait before checking status again.');
+  if (code === 'connect') return failed('CRM sign-in is unavailable. You can continue without connecting or contact Stob.');
   if (code === 'destination') return failed('We need to check compatibility with your CRM. Contact Stob or choose to keep opportunities in Stob only.');
   if (code === 'email') return failed('Use the email address associated with your invitation.');
   if (code === 'stale') return failed('Your answers changed in another session. Check status and continue from the latest saved answer.');
@@ -261,6 +281,16 @@ const confirmations = {
   checkout:{field:'accept_quote',prompt:'I accept these first and recurring charges and request a private checkout link.'}
 };
 const resultData = result => JSON.parse(result.content[0].text);
+async function connectCRM(args,signal) {
+  const current = await post('status',{},signal);
+  if (current.isError) return current;
+  const s = resultData(current);
+  if (s.revision !== args.expected_revision) return problem(409,'stale');
+  if (!s.complete || s.brief?.opportunities !== 'Your CRM' || !singleLine(s.business,1500) ||
+      s.status === 'paused' || signal.aborted)
+    return failed('Check the selected business and finish the outreach plan with your CRM selected before requesting a link.');
+  return post('connect-crm',args,signal);
+}
 async function billing(action,args,signal,confirm) {
   const domains = action === 'approve_domains';
   const current = await post('quote',{expected_revision:args.expected_revision},signal);
@@ -356,18 +386,20 @@ function dispatch(msg) {
   if (!validCall(params.name,args))
     return respond(failed('Check the question keys, revision and quote ID. Keep credentials out.'));
   const isBilling = billingAction(params.name);
+  const exclusive = isBilling || params.name === 'connect_crm';
   if (isBilling && !canConfirm)
     return respond(failed('This app cannot show the approval form. If installed via Terminal, use the private billing instructions in the Stob setup guide. Never run the command on the user’s behalf.'));
-  if (active.size >= 4 || confirming || (isBilling && active.size))
+  if (active.size >= 4 || confirming || (exclusive && active.size))
     return respond(failed('Please wait for the previous request to finish.'));
   const controller = new AbortController();
   active.set(id,controller);
-  if (isBilling) confirming = true;
+  if (exclusive) confirming = true;
   Promise.resolve().then(() => isBilling ? billing(params.name,args,controller.signal,elicit) :
-                                            post(params.name,args,controller.signal))
+       params.name === 'connect_crm' ? connectCRM(args,controller.signal) :
+       post(params.name === 'crm_status' ? 'crm-status' : params.name,args,controller.signal))
     .catch(() => failed(retry))
     .then(result => { if (!controller.signal.aborted) respond(result); })
-    .finally(() => { active.delete(id); if (isBilling) confirming = false; });
+    .finally(() => { active.delete(id); if (exclusive) confirming = false; });
 }
 
 // Bound memory even for malformed input without a newline.

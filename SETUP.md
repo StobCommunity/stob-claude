@@ -38,6 +38,12 @@ Stob checks your invitation on first use. Start with your business name. Have on
 
 Review the plan before requesting a quote. Check the channel choice, sender, timing and follow-up. Email only costs US$319 per month. Email with one LinkedIn sender costs US$399 per month. If you request new domains, wait for Stob to confirm availability and one-time prices. You can stop at the quote. Setup never sends messages or places orders.
 
+## Optional CRM connection
+
+If you selected your CRM, confirm the intended business after strategy review. Where available, ask **“Use Stob to give me a private link to connect my CRM.”** Open the link yourself, verify the correct account and review the permissions. Access starts only with your consent. Keep the link private and enter sign-in details only on the appropriate website.
+
+Ask **“Use Stob to check my CRM connection and tell me whether sync is enabled.”** Verified payment and separate approval are required for sync. If the link expired, request another. You can also [continue without connecting](./README.md#connect-your-crm).
+
 ## Optional billing
 
 If checkout is enabled and your agent cannot display confirmation forms, run the commands below yourself in a private terminal. Check the business name, plan, first payment and renewal terms. **TEST** makes no real charge. **Completing LIVE checkout starts a monthly subscription that renews automatically.**
@@ -60,7 +66,7 @@ After checkout, ask **“Use Stob to check my payment status.”** If payment re
 
 ## Update troubleshooting
 
-To [update a 1.1.2 terminal installation](./README.md#update-a-terminal-installation), use the same machine and operating system account as before. For OpenClaw this means the Gateway host. Finish any active Stob requests, then run this in Terminal.
+To [update a 1.1.2 or 1.2.0 terminal installation](./README.md#update-a-terminal-installation), use the same machine and operating system account as before. For OpenClaw this means the Gateway host. Finish any active Stob requests, then run this in Terminal.
 
 ```sh
 npx github:StobCommunity/stob-claude update
@@ -73,7 +79,7 @@ If the version is unsupported, the files have changed or the updater reports a r
 ## Privacy and troubleshooting
 
 - Registration adds a local MCP server named `stob` with absolute paths to Node and the installed launcher. The installer leaves an existing `stob` entry alone. If you already see it, check that the paths belong to your installation before using it.
-- All terminal installs for one operating system user share the same business. To connect a second supported agent on that account, use the same release and invitation. Update version 1.1.2 before adding another agent.
+- All terminal installs for one operating system user share the same business. To connect a second supported agent on that account, use the same release and invitation. Update version 1.1.2 or 1.2.0 before adding another agent.
 - The local launcher keeps the invitation in a plaintext file at `~/.stob-claude/invitation` with owner-only permissions. Programs running as that user can read it. Use a dedicated operating system account for each business.
 - If a status check fails, ask Stob to verify your invitation. Never share the invitation or a payment link for troubleshooting.
 

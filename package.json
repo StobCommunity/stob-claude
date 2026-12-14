@@ -1,8 +1,8 @@
 {
   "name": "stob-claude",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
-  "description": "Plan outreach, review subscription pricing and request a private checkout link with Stob.AI in Claude, Codex or OpenClaw",
+  "description": "Plan outreach, review pricing and optionally connect your CRM with Stob.AI in Claude, Codex or OpenClaw",
   "type": "commonjs",
   "engines": { "node": ">=20" },
   "bin": { "stob-claude": "bin/stob-claude.cjs" },

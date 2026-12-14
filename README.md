@@ -1,6 +1,6 @@
 # Stob.AI for Claude, Codex and OpenClaw
 
-**Have your private Stob invitation ready.** Choose your app below, install Stob and [start a private chat](#start-onboarding). Already connected? Ask **“Use Stob to resume my onboarding.”** If you installed version 1.1.2 from Terminal, [update it here](#update-a-terminal-installation).
+**Have your private Stob invitation ready.** Choose your app below, install Stob and [start a private chat](#start-onboarding). Already connected? Ask **“Use Stob to resume my onboarding.”** If you installed version 1.1.2 or 1.2.0 from Terminal, [update it here](#update-a-terminal-installation).
 
 Start with the name your customers know you by. Think of one ideal customer, the problem you solve for them and who should handle replies. You can fill in the rest one question at a time.
 
@@ -64,7 +64,7 @@ Run `openclaw mcp doctor stob` and open a new private conversation. See the [Cod
 
 ## Update a terminal installation
 
-If you used a terminal command to install Stob **1.1.2**, finish any open Stob requests. On the same computer, under the same account, run this once for all your connected apps.
+If you used a terminal command to install Stob **1.1.2 or 1.2.0**, finish any open Stob requests. On the same computer, under the same account, run this once for all your connected apps.
 
 ```sh
 npx github:StobCommunity/stob-claude update
@@ -72,7 +72,7 @@ npx github:StobCommunity/stob-claude update
 
 The updater keeps your saved invitation in place and leaves your app settings alone. It never asks you to paste your invitation. Restart your app or open a new agent session, then ask **“Use Stob to resume my onboarding.”**
 
-This command only upgrades an unmodified 1.1.2 terminal installation to 1.2.0. It leaves a matching 1.2.0 installation alone. If you used the Claude Desktop extension file, download the latest extension instead. If the update stops, see [update troubleshooting](./SETUP.md#update-troubleshooting).
+The updater accepts unmodified terminal installations of 1.1.2 and 1.2.0. It leaves an existing 1.3.0 installation alone. If you used the Claude Desktop extension file, download the latest extension instead. If the update stops, see [update troubleshooting](./SETUP.md#update-troubleshooting).
 
 ## Start onboarding
 
@@ -97,6 +97,16 @@ The installer also prints this message. If your app lists MCP prompts, select `s
 
 New domains add a one-time cost to your first payment only if you approve their names and prices.
 
+## Connect your CRM
+
+You can review your price without connecting a CRM. If you chose to keep opportunities in Stob, skip this section.
+
+1. After reviewing your strategy, confirm the business you’re onboarding. Where available, ask **“Use Stob to give me a private link to connect my CRM.”**
+2. Open the short-lived **Connect my CRM** link in your private browser. It starts at **https://api.stob.ai/connect/start**. Check the business, account and permissions before granting access. If you see the wrong account, close the page. Keep links, passwords and codes out of chat.
+3. Return to your conversation and ask **“Use Stob to check my CRM connection and tell me whether sync is enabled.”** You can request a new link if yours expires.
+
+Creating a link grants no access. You decide whether to consent in your browser. Sync starts only after verified payment and separate approval. If the connection is unavailable, you can continue onboarding and ask Stob for help later.
+
 ## Optional billing
 
 Checkout is available only for enabled businesses. **TEST** makes no real charge. **Completing LIVE checkout starts a monthly subscription that renews automatically.** Check your business name, plan, first payment, renewal price and terms before continuing.
@@ -114,13 +124,13 @@ Enter your invitation only in the extension settings or the hidden installer pro
 
 The terminal installer stores the invitation in a plaintext file accessible to your operating system account at `~/.stob-claude/invitation`. Software running under the same account may read it. Use a separate operating system account for each business. The desktop installer preserves existing server entries and backs up a pre-existing configuration before changing it. Claude Code registration uses your user scope. Installation does not check your invitation with Stob.
 
-When you use the tools, your details and confirmed answers go to `api.stob.ai` over HTTPS. Your agent receives your progress and quote. A checkout link requested through your agent appears in that conversation. Keep it out of shared messages and support tickets. Keep passwords, contact lists, card details and API keys out of the interview. If access fails, ask Stob.AI to check your invitation. Managed accounts may require administrator approval.
+When you use the tools, your details and confirmed answers go to `api.stob.ai` over HTTPS. Your agent receives your progress and quote. Private sign-in and checkout links requested through your agent appear in that conversation. Keep them out of shared messages and support tickets. Keep passwords, contact lists, card details and API keys out of the interview. If access fails, ask Stob.AI to check your invitation. Managed accounts may require administrator approval.
 
 [Claude Desktop extension instructions](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop) · [Claude Code MCP instructions](https://code.claude.com/docs/en/mcp)
 
 ## Source and checks
 
-The [terminal installer](./bin/stob-claude.cjs) and the extension run the same [local MCP process](./extension/server/index.js). It uses stdio and calls five authenticated API operations. The extension includes only the server and [manifest](./extension/manifest.json). The command downloads this repository from GitHub.
+The [terminal installer](./bin/stob-claude.cjs) and the extension run the same [local MCP process](./extension/server/index.js). It uses stdio and calls seven authenticated API operations. The extension includes only the server and [manifest](./extension/manifest.json). The command downloads this repository from GitHub.
 
 Developers can run the checks using Node.js 22 or later and Python 3.11 or later on macOS or Linux. Customers can skip this step.
 
@@ -131,4 +141,4 @@ python3 -B test-update.py
 python3 build.py
 ```
 
-The update tests read the original 1.1.2 files from local Git history. Use a full clone for those tests.
+The update tests read the original 1.1.2 and 1.2.0 files from local Git history. Use a full clone for those tests.

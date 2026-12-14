@@ -301,7 +301,7 @@ class Installer(unittest.TestCase):
         self.assertEqual([v['id'] for v in replies],[1,2,3])
         self.assertEqual(replies[0]['result']['protocolVersion'],'2025-06-18')
         self.assertEqual(sorted(t['name'] for t in replies[1]['result']['tools']),
-                         ['approve_domains','checkout','onboard','quote','status'])
+                         ['approve_domains','checkout','connect_crm','crm_status','onboard','quote','status'])
         result=replies[2]['result']
         self.assertFalse(result.get('isError',False))
         self.assertEqual(json.loads(result['content'][0]['text'])['status'],'onboarding')
