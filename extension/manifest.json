@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "stob-onboarding",
   "display_name": "Stob.AI Onboarding",
-  "version": "1.0.0",
-  "description": "Set up one business with Stob.AI and review a personalised quote.",
-  "long_description": "Enter the private invitation supplied by Stob.AI in the extension settings. Ask Claude to start your Stob onboarding. Your confirmed answers go to api.stob.ai. You can choose email only or add LinkedIn. The extension stops at quote review. It cannot approve domains, take payments, buy services or launch campaigns.",
+  "version": "1.1.0",
+  "description": "Set up one business, review your quote and request a private Stripe Checkout link.",
+  "long_description": "Enter your private Stob.AI invitation in settings. Your confirmed answers go to api.stob.ai. Choose email only or add LinkedIn. You can stop at the quote. In enabled workspaces, approve any priced domains separately and confirm your quote before requesting a Stripe link. You pay directly on Stripe. These tools cannot buy services or start campaigns.",
   "author": { "name": "Stob.AI" },
   "homepage": "https://stob.ai",
   "server": {
@@ -29,6 +29,8 @@
   "tools": [
     { "name": "status", "description": "Check your onboarding progress and outstanding questions." },
     { "name": "onboard", "description": "Save confirmed answers for your business." },
-    { "name": "quote", "description": "Review your personalised quote after onboarding." }
+    { "name": "quote", "description": "Review your personalised quote after onboarding." },
+    { "name": "approve_domains", "description": "Ask for separate human confirmation of the specific domain names and one-time prices in the current quote. Does not place orders." },
+    { "name": "checkout", "description": "Only on the customer's request, confirm the exact quote with them and return a private Stripe link. The customer pays on Stripe." }
   ]
 }

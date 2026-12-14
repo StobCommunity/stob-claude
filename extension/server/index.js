@@ -2,7 +2,8 @@
 
 // One local stdio process per business. No local state, shell tools or URL inputs.
 const https = require('node:https');
-const {TextDecoder} = require('node:util');
+const {randomUUID} = require('node:crypto');
+const {TextDecoder,isDeepStrictEqual} = require('node:util');
 const {tools: catalog, name, version} = require('../manifest.json');
 const invitation = process.env.STOB_INVITATION || '';
 delete process.env.STOB_INVITATION;
@@ -16,7 +17,10 @@ const instructions = [
   'Use onboard with the exact keys and choices. Recheck the latest missing questions and blockers after every edit.',
   'When complete, use quote. If domain pricing is pending, wait for Stob. Do not invent prices or approval.',
   'Show the first and recurring USD totals, LinkedIn choice, domains, expiry and terms. Identify test mode clearly.',
-  'Stop at review. This extension cannot approve domains, request payment links, take payment, buy anything or run outreach.'
+  'Stop at review unless the user asks to continue. For priced domains, ask the user separately via approve_domains before checkout.',
+  'Use checkout only if asked for a Stripe link. Pass the exact quote_id and expected_revision. Never approve for the user or bypass a confirmation.',
+  'Keep the resulting link private. Never open a payment link or run a billing command for the user. They pay directly on Stripe.',
+  'Check payment_verified via status. A link or redirect proves nothing. These tools cannot order services or start outreach.'
 ].join(' ');
 
 const revision = {type:'integer', minimum:0, maximum:2147483647};
@@ -31,12 +35,16 @@ const answers = {
   },
   additionalProperties:{type:'string', minLength:1, maxLength:1500}
 };
-const fields = {status:{}, onboard:{expected_revision:revision, answers}, quote:{expected_revision:revision}};
+const billingFields = {expected_revision:revision,quote_id:{type:'string',pattern:'^[a-f0-9]{64}$'}};
+const fields = {status:{}, onboard:{expected_revision:revision, answers}, quote:{expected_revision:revision},
+                approve_domains:billingFields,checkout:billingFields};
+const billingAction = name => name === 'approve_domains' || name === 'checkout';
+const validId = id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id);
 const tools = catalog.map(({name, description}) => ({
   name, description,
   inputSchema:{type:'object', properties:fields[name], required:Object.keys(fields[name]), additionalProperties:false},
-  annotations:{readOnlyHint:name === 'status', destructiveHint:name === 'onboard',
-               idempotentHint:name === 'status', openWorldHint:true}
+  annotations:{readOnlyHint:name === 'status', destructiveHint:name === 'onboard' || billingAction(name),
+               idempotentHint:name === 'status' || name === 'checkout', openWorldHint:true}
 }));
 
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -72,6 +80,7 @@ function validCall(action, args) {
   if (!exact(args, Object.keys(fields[action]))) return false;
   if (action === 'status') return true;
   if (!integer(args.expected_revision,revision.maximum)) return false;
+  if (billingAction(action)) return validId(args.quote_id);
   if (action === 'quote') return true;
   if (!object(args.answers)) return false;
   const entries = Object.entries(args.answers);
@@ -82,7 +91,7 @@ function validCall(action, args) {
 
 // Count all JSON object members before parsing, including escaped keys. Duplicate
 // keys must not silently override a channel choice or the requested revision.
-function decode(buffer, remote=false) {
+function decode(buffer, remote=false, checkout=false) {
   const raw = new TextDecoder('utf-8',{fatal:true}).decode(buffer);
   let members = 0, quoted = false;
   for (let i=0; i<raw.length; i++) {
@@ -91,7 +100,8 @@ function decode(buffer, remote=false) {
     else if (!quoted && raw[i] === ':') members++;
   }
   const result = JSON.parse(raw, (key,v) => {
-    if (remote && /password|passcode|invitation|api[_-]?key|token|secret|credential|cookie|authorization|private[_-]?key|card[_-]?number|checkout[_-]?url|payment[_-]?link/i.test(key))
+    if (remote && !(checkout && key === 'checkout_url') &&
+        /password|passcode|invitation|api[_-]?key|token|secret|credential|cookie|authorization|private[_-]?key|card[_-]?number|checkout[_-]?url|payment[_-]?link/i.test(key))
       throw Error();
     if (['__proto__','constructor','prototype'].includes(key) ||
         (typeof v === 'number' && !Number.isFinite(v))) throw Error();
@@ -102,26 +112,54 @@ function decode(buffer, remote=false) {
   return result;
 }
 
-function validResponse(action, args, value) {
+// Only a successful, explicitly confirmed checkout may return a payment link.
+// The host, session mode and quote must agree. No redirects or URL inputs.
+function validLink(value,q) {
+  if (!exact(value,['status','quote_id','live','checkout_url']) || value.status !== 'open' ||
+      value.quote_id !== q.quote_id || value.live !== q.live ||
+      typeof value.checkout_url !== 'string' || value.checkout_url.length > 8192) return false;
+  const m = /^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_(test|live)_([a-zA-Z0-9]{3,180})(?:#([A-Za-z0-9._~%+/=-]+))?$/.exec(value.checkout_url);
+  if (!m || m[1] !== (q.live ? 'live' : 'test') || value.checkout_url.includes(invitation)) return false;
+  const fragment = decodeURIComponent(m[3] || '');
+  return !unsafe(fragment) && !/[\x00-\x1f\x7f]/.test(fragment);
+}
+const quoteKeys = ['quote_id','business','revision','live','currency','linkedin','monthly_cents',
+  'setup_cents','initial_cents','new_domains','domains','domains_approved','inboxes',
+  'linkedin_senders','apollo_credit_target','expires_at','terms'];
+const singleLine = (s,max) => typeof s === 'string' && s.trim().length > 0 && s.length <= max &&
+  !/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/.test(s);
+function validResponse(action, args, value, reviewed) {
+  if (action === 'checkout') return validLink(value,reviewed);
   if (!object(value) || unsafe(JSON.stringify(value)) || 'error' in value ||
       !integer(value.revision, revision.maximum)) return false;
-  if (action !== 'quote') {
+  if (action === 'status' || action === 'onboard') {
     return typeof value.status === 'string' && typeof value.complete === 'boolean' &&
       Array.isArray(value.missing) && Array.isArray(value.blockers) &&
       value.missing.every(q => object(q) && typeof q.key === 'string' && typeof q.question === 'string') &&
-      value.blockers.every(b => typeof b === 'string') && !value.purchases && !value.outreach;
+      value.blockers.every(b => typeof b === 'string') && value.purchases === false &&
+      typeof value.live === 'boolean' && typeof value.payment_verified === 'boolean' &&
+      (!value.payment_verified || ['paid','prepared'].includes(value.status)) &&
+      (value.outreach === false || (value.outreach === true && value.live &&
+          value.payment_verified && value.status === 'prepared'));
   }
-  const amount = n => integer(n,9999999999);
   const count = value.new_domains;
   const items = value.domains;
-  return value.revision === args.expected_revision && typeof value.quote_id === 'string' &&
-    /^[a-f0-9]{64}$/.test(value.quote_id) && value.currency === 'usd' &&
+  if (!['quote','approve-domains'].includes(action) || !exact(value,quoteKeys)) return false;
+  if (action === 'approve-domains' && (value.domains_approved !== true ||
+      !isDeepStrictEqual(value,{...reviewed,domains_approved:true}))) return false;
+  return value.revision === (reviewed?.revision ?? args.expected_revision) &&
+    validId(value.quote_id) && value.currency === 'usd' && singleLine(value.business,1500) &&
+    singleLine(value.terms,2400) && integer(value.expires_at,253402300799) &&
     typeof value.live === 'boolean' && typeof value.linkedin === 'boolean' &&
-    [value.monthly_cents, value.setup_cents, value.initial_cents].every(amount) &&
-    value.monthly_cents > 0 && value.monthly_cents + value.setup_cents === value.initial_cents &&
+    value.inboxes === 20 && value.apollo_credit_target === 4000 &&
+    value.linkedin_senders === Number(value.linkedin) &&
+    value.monthly_cents === (value.linkedin ? 39900 : 31900) &&
+    value.monthly_cents + value.setup_cents === value.initial_cents &&
+    typeof value.domains_approved === 'boolean' && (count > 0 || value.domains_approved) &&
     integer(count,4) && Array.isArray(items) && items.length === count &&
-    items.every(v => object(v) && typeof v.domain === 'string' && v.domain.includes('.') &&
-      /^[a-z0-9.-]{3,253}$/.test(v.domain) && amount(v.cents) && v.cents > 0) &&
+    items.every(v => exact(v,['domain','cents']) && typeof v.domain === 'string' &&
+      v.domain.length <= 253 && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(v.domain) &&
+      integer(v.cents,110000) && v.cents > 0) &&
     new Set(items.map(v => v.domain)).size === count &&
     items.reduce((sum,v) => sum+v.cents,0) === value.setup_cents;
 }
@@ -133,12 +171,17 @@ function problem(status, code) {
   if (status === 429) return failed('Please wait before checking status again.');
   if (code === 'domain_price') return failed('Wait for Stob to confirm the requested domains and prices.');
   if (code === 'incomplete') return failed('Finish the outstanding questions before requesting a quote.');
+  if (status === 404 || code === 'offline') return failed('This operation is unavailable. Check status or contact Stob.');
+  if (code === 'domains') return failed('Approve the current domain names and prices separately first.');
+  if (code === 'registry') return failed('Stob is still verifying the customer record. Contact Stob.');
+  if (code === 'uncertain') return failed('Checkout is unconfirmed. Check status and contact Stob before retrying.');
+  if (code === 'expired' || code === 'changed') return failed('Review the latest quote before continuing.');
   if (status === 409) return failed('Read status and check for a newer revision or locked onboarding.');
   if (status === 422 || status === 400) return failed('Check each answer and its available choices.');
   return failed(retry);
 }
 
-function post(action, args, signal) {
+function post(action, args, signal, reviewed) {
   if (!validInvite) return failed('Enter your private Stob invitation in extension settings, outside chat.');
   const raw = JSON.stringify(args);
   if (Buffer.byteLength(raw) > 64*1024 || unsafe(raw)) return failed('Provide a smaller set of answers without private access details.');
@@ -171,9 +214,9 @@ function post(action, args, signal) {
       });
       res.on('end', () => {
         try {
-          const value = decode(Buffer.concat(chunks), true);
+          const value = decode(Buffer.concat(chunks), true, action === 'checkout' && status === 200);
           if (status !== 200) return finish(problem(status, value?.code));
-          if (!validResponse(action, args, value)) return finish(failed(retry));
+          if (!validResponse(action, args, value, reviewed)) return finish(failed(retry));
           finish({content:[{type:'text',text:JSON.stringify(value)}]});
         } catch { finish(failed(retry)); }
       });
@@ -185,11 +228,83 @@ function post(action, args, signal) {
   });
 }
 
+const usd = cents => 'US$'+(cents/100).toFixed(2);
+const dataLabel = s => JSON.stringify(s).replace(/[^\x20-\x7e]|[<>]/g,
+  c => '\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+function summary(q,domains) {
+  const plan = q.linkedin ? 'Email and one LinkedIn sender' : 'Email only';
+  const items = q.domains.map(item => item.domain+'   '+usd(item.cents));
+  return [
+    'Stob.AI | '+(q.live ? 'LIVE' : 'TEST')+' | '+(domains ? 'Domain approval only' : 'Stripe Checkout'),
+    'Business '+dataLabel(q.business),
+    ...items, 'New domains, one time   '+usd(q.setup_cents),
+    ...domains ? ['This approval records the listed names and prices. No orders or payments are placed.'] :
+      [plan+'   '+usd(q.monthly_cents)+' per month',
+       'First payment including any domains   '+usd(q.initial_cents),dataLabel(q.terms),
+       'You complete payment yourself on Stripe. Keep the link private.'],
+    'Quote '+q.quote_id, 'Expires '+new Date(q.expires_at*1000).toISOString(),
+  ].join('\n');
+}
+const confirmations = {
+  approve_domains:{field:'accept_domains',prompt:'I approve these domain names and one-time prices for this quote.'},
+  checkout:{field:'accept_quote',prompt:'I accept these first and recurring charges and request a private Stripe link.'}
+};
+const resultData = result => JSON.parse(result.content[0].text);
+async function billing(action,args,signal,confirm) {
+  const domains = action === 'approve_domains';
+  const current = await post('quote',{expected_revision:args.expected_revision},signal);
+  if (current.isError) return current;
+  const q = resultData(current);
+  const changed = () => failed('The quote changed or expired. Review the current quote first.');
+  if (q.quote_id !== args.quote_id || q.expires_at*1000 <= Date.now()) return changed();
+  if (domains && (!q.new_domains || q.domains_approved))
+    return failed('There are no outstanding domain prices to approve on this quote.');
+  if (!domains && !q.domains_approved) return problem(409,'domains');
+  if (signal.aborted || !await confirm(action,summary(q,domains),signal) || signal.aborted)
+    return failed('Confirmation cancelled or unavailable. No approval or payment link was requested.');
+  if (q.expires_at*1000 <= Date.now()) return changed();
+  // Core locks the customer and checks the quote hash again before any write.
+  return post(domains ? 'approve-domains' : 'checkout',{quote_id:q.quote_id},signal,q);
+}
+
+// Only the human-facing MCP form can supply consent. A model argument such
+// as accepted:true is never a substitute. Responses are bound to one request.
+let canConfirm = false, formMode = false, awaiting;
+function elicit(action,message,signal) {
+  return new Promise(resolve => {
+    const {field,prompt} = confirmations[action];
+    const id = randomUUID();
+    const cancel = () => finish(false);
+    const timer = setTimeout(cancel,300000);
+    function finish(ok) {
+      clearTimeout(timer);
+      signal.removeEventListener('abort',cancel);
+      awaiting = undefined;
+      resolve(ok);
+    }
+    signal.addEventListener('abort',cancel,{once:true});
+    awaiting = {id,accept(msg) {
+      const r = msg.result;
+      finish(exact(msg,['jsonrpc','id','result']) && r?.action === 'accept' &&
+        exact(r.content,[field]) && r.content[field] === true);
+    }};
+    send({id,method:'elicitation/create',params:{...(formMode ? {mode:'form'} : {}),message,
+      requestedSchema:{type:'object',properties:{[field]:{type:'boolean',title:prompt,description:prompt}},
+                       required:[field]}}});
+  });
+}
+
 const active = new Map();
+let confirming = false;
 let phase = 'new';
 const send = msg => process.stdout.write(JSON.stringify({jsonrpc:'2.0', ...msg})+'\n');
 const error = (id, code, message) => send({id,error:{code,message}});
 function dispatch(msg) {
+  if (object(msg) && msg.jsonrpc === '2.0' && !Object.hasOwn(msg,'method') &&
+      (Object.hasOwn(msg,'result') || Object.hasOwn(msg,'error'))) {
+    if (awaiting && awaiting.id === msg.id) awaiting.accept(msg);
+    return;
+  }
   if (!object(msg) || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string')
     return error(null,-32600,'Invalid request');
   const {id,method,params={}} = msg;
@@ -204,6 +319,10 @@ function dispatch(msg) {
   if (method === 'ping') return respond({});
   if (method === 'initialize' && phase === 'new') {
     if (typeof params?.protocolVersion !== 'string') return error(id,-32602,'Missing protocol version');
+    const cap = params.capabilities?.elicitation;
+    canConfirm = ['2025-11-25','2025-06-18'].includes(params.protocolVersion) && object(cap) &&
+      (object(cap.form) || Object.keys(cap).length === 0);
+    formMode = params.protocolVersion === '2025-11-25';
     phase='starting';
     return respond({protocolVersion:versions.includes(params.protocolVersion) ? params.protocolVersion : versions[0],
       capabilities:{tools:{listChanged:false}}, serverInfo:{name,version},instructions});
@@ -215,14 +334,20 @@ function dispatch(msg) {
     return error(id,-32602,'Unknown tool');
   const args = Object.hasOwn(params,'arguments') ? params.arguments : {};
   if (!validCall(params.name,args))
-    return respond(failed('Use the exact question keys and latest revision. Choose true or false for linkedin and 0 to 4 for new_domains. Keep credentials out.'));
-  if (active.size >= 4) return respond(failed('Please wait for the previous request to finish.'));
+    return respond(failed('Check the question keys, revision and quote ID. Keep credentials out.'));
+  const isBilling = billingAction(params.name);
+  if (isBilling && !canConfirm)
+    return respond(failed('This app cannot show the approval form. If installed via Terminal, use the private billing instructions in the Stob setup guide. Never run the command on the user’s behalf.'));
+  if (active.size >= 4 || confirming || (isBilling && active.size))
+    return respond(failed('Please wait for the previous request to finish.'));
   const controller = new AbortController();
   active.set(id,controller);
-  Promise.resolve().then(() => post(params.name,args,controller.signal))
+  if (isBilling) confirming = true;
+  Promise.resolve().then(() => isBilling ? billing(params.name,args,controller.signal,elicit) :
+                                            post(params.name,args,controller.signal))
     .catch(() => failed(retry))
     .then(result => { if (!controller.signal.aborted) respond(result); })
-    .finally(() => active.delete(id));
+    .finally(() => { active.delete(id); if (isBilling) confirming = false; });
 }
 
 // Bound memory even for malformed input without a newline.
@@ -240,15 +365,48 @@ function line(part, end) {
   pending=Buffer.alloc(0);
   tooLong=false;
 }
-process.stdout.on('error', () => process.exit(1));
-process.stdin.on('error', () => process.exit(1));
-process.stdin.on('data', chunk => {
-  let start = 0;
-  for (let i=0;i<chunk.length;i++) {
-    if (chunk[i] === 10) {
-      line(chunk.subarray(start,i),true);
-      start=i+1;
+function start() {
+  process.stdout.on('error', () => process.exit(1));
+  process.stdin.on('error', () => process.exit(1));
+  process.stdin.on('end', () => { for (const c of active.values()) if (confirming) c.abort(); });
+  process.stdin.on('data', chunk => {
+    let start = 0;
+    for (let i=0;i<chunk.length;i++) {
+      if (chunk[i] === 10) {
+        line(chunk.subarray(start,i),true);
+        start=i+1;
+      }
     }
-  }
-  if (start<chunk.length) line(chunk.subarray(start),false);
-});
+    if (start<chunk.length) line(chunk.subarray(start),false);
+  });
+}
+
+// The installer invokes this only from the user's local, interactive terminal.
+// There are no MCP methods to invoke it, and it never reads a shell argument as consent.
+async function terminal(action) {
+  if (!billingAction(action) || !process.stdin.isTTY || !process.stdout.isTTY || !process.stderr.isTTY)
+    throw Error();
+  const {createInterface} = require('node:readline/promises');
+  const signal = AbortSignal.timeout(300000);
+  const current = await post('status',{},signal);
+  if (current.isError) throw Error();
+  const s = resultData(current);
+  if (!s.complete || !validId(s.quote_id) || !['quoted','approval_required','open'].includes(s.status))
+    throw Error();
+  const result = await billing(action,{expected_revision:s.revision,quote_id:s.quote_id},signal,
+    async (kind,message) => {
+      const rl = createInterface({input:process.stdin,output:process.stderr});
+      try {
+        const text = message+'\n'+confirmations[kind].prompt+'\nType YES to confirm or press Return to cancel. ';
+        return await rl.question(text,{signal}) === 'YES';
+      } finally { rl.close(); }
+    });
+  if (result.isError) {
+    process.stderr.write(result.content[0].text+'\n');
+    process.exitCode = 1;
+  } else if (action === 'checkout') {
+    process.stdout.write('Private Stripe Checkout link\n'+resultData(result).checkout_url+'\n');
+  } else process.stdout.write('Domain quote approved. No payment link requested.\n');
+}
+if (require.main === module) start();
+else module.exports = {start,terminal};

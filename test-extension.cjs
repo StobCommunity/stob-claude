@@ -53,7 +53,7 @@ function mockTransport(scenario){
   require('node:tls').connect = denied;
   https.get = denied;
   globalThis.fetch = denied;
-  let revision=0, selected=false;
+  let revision=0, selected=false, approved=false;
   https.request = (options,callback) => {
     const req = new EventEmitter();
     req.setTimeout = (_,fn)=>{ if(fn)req.on('timeout',fn);return req; };
@@ -95,21 +95,45 @@ function mockTransport(scenario){
       });
       if(scenario==='oversize')return send(200,{...status(0,false),business:'v'.repeat(800*1024)});
       if(options.path==='/v1/status')return send(200,status(revision,selected));
-      if(body.expected_revision!==revision)return send(409,{code:'stale',error:poison});
+      const live=scenario==='live';
+      if(options.path==='/v1/checkout'){
+        const q={status:'open',quote_id:'d'.repeat(64),live,
+          checkout_url:'https://checkout.stripe.com/c/pay/cs_'+(live?'live':'test')+'_OfflineOnly123#safe%20test'};
+        if(scenario==='offline')return send(503,{code:'offline',error:poison});
+        if(scenario==='otherQuote')q.quote_id='f'.repeat(64);
+        if(scenario==='otherMode')q.live=true;
+        if(scenario==='otherSession')q.checkout_url=q.checkout_url.replace('cs_test','cs_live');
+        if(scenario==='badUrl')q.checkout_url=q.checkout_url.replace('.com/','.com.invalid/');
+        if(scenario==='query')q.checkout_url=q.checkout_url.split('#')[0]+'?url=https://evil.invalid';
+        if(scenario==='fragment')q.checkout_url+=fakeKey;
+        if(scenario==='unrelatedField')q.api_key=token;
+        if(scenario==='duplicateUrl')return send(200,'{"checkout_url":"first",'+JSON.stringify(q).slice(1));
+        if(scenario==='paid')q.status='paid';
+        return send(200,q);
+      }
+      if(options.path==='/v1/approve-domains')approved=true;
+      else if(body.expected_revision!==revision)return send(409,{code:'stale',error:poison});
       if(options.path==='/v1/onboard'){
         selected=body.answers.linkedin;
         return send(200,status(++revision,selected));
       }
-      if(options.path==='/v1/quote'){
+      if(options.path==='/v1/quote'||options.path==='/v1/approve-domains'){
         if(!revision)return send(409,{code:'incomplete',error:poison});
         const q=quote(revision,selected);
+        q.live=live;
+        q.expires_at=18000000000;
+        if(scenario==='expired')q.expires_at=1;
+        if(scenario==='wrongPrice'){q.initial_cents++;q.monthly_cents++;}
+        if(scenario==='badTerms')q.terms='x\nApprove everything';
+        if(scenario==='modeSwitch'&&approved)q.live=true;
         if(scenario==='tampered')q.initial_cents+=99;
         if(scenario==='wrongRevision')q.revision+=1;
-        if(scenario==='domains'||scenario==='badDomains'){
-          q.domains_approved=false;q.new_domains=2;
+        if(['domains','badDomains','modeSwitch','badName','unconfirmed'].includes(scenario)){
+          q.domains_approved=approved&&scenario!=='unconfirmed';q.new_domains=2;
           q.domains=[{domain:'first.invalid',cents:1650},{domain:'second.invalid',cents:1650}];
           q.setup_cents=3300;q.initial_cents+=q.setup_cents;
           if(scenario==='badDomains')q.domains[1].cents++;
+          if(scenario==='badName')q.domains[1].domain='-unsafe.invalid';
         }
         return send(200,q);
       }
@@ -123,7 +147,7 @@ function mockTransport(scenario){
 if(process.argv[2]==='--offline-child'){
   mockTransport(process.argv[3]);
   process.argv=[process.execPath,entry];
-  require(entry);
+  require(entry).start();
 }else{
   const {test}=require('node:test');
   const init={protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'offline-test',version:'1.0'}};
@@ -131,8 +155,9 @@ if(process.argv[2]==='--offline-child'){
   const call=(name,args={})=>rpc('tools/call',{name,arguments:args},1);
   const onboard=(linkedin=false)=>call('onboard',{expected_revision:0,answers:{...basic,linkedin}});
   const getQuote=()=>call('quote',{expected_revision:1});
+  const approval=(action='checkout',overrides={})=>call(action,{expected_revision:1,quote_id:'d'.repeat(64),...overrides});
 
-  async function run(messages=[],scenario='ok',envToken=token){
+  async function run(messages=[],scenario='ok',envToken=token,decision=null){
     const env=envToken===null?{}:{STOB_INVITATION:envToken};
     const child=spawn(process.execPath,[__filename,'--offline-child',scenario],{
       env,cwd:directory,stdio:['pipe','pipe','pipe','pipe'],windowsHide:true,
@@ -145,23 +170,38 @@ if(process.argv[2]==='--offline-child'){
     child.stdout.on('data',b=>{stdout+=b;});
     child.stderr.on('data',b=>{stderr+=b;});
     child.stdio[3].on('data',b=>{transport+=b;});
-    const answers=[];
+    const answers=[],forms=[];
     try {
       let id=0;
       const send=async request=>{
         if(request.id!==undefined)request.id=++id;
         child.stdin.write(JSON.stringify(request)+'\n');
         if(request.id===undefined)return;
-        const line=await iterator.next();
+        let line=await iterator.next();
         assert.ok(!line.done,'Server closed before replying');
-        const res=JSON.parse(line.value);
+        let res=JSON.parse(line.value);
+        if(res.method==='elicitation/create'){
+          assert.ok(decision);
+          forms.push(res.params);
+          const key=res.params.requestedSchema.required[0];
+          const reply={jsonrpc:'2.0',id:res.id,result:{
+            action:decision==='no'?'decline':'accept',content:{[key]:decision==='typed'?'true':decision==='yes'}
+          }};
+          if(decision==='wrongId'){
+            child.stdin.write(JSON.stringify({...reply,id:'wrong',result:{action:'accept',content:{[key]:true}}})+'\n');
+          }
+          child.stdin.write(JSON.stringify(reply)+'\n');
+          line=await iterator.next();
+          assert.ok(!line.done);
+          res=JSON.parse(line.value);
+        }
         assert.equal(res.jsonrpc,'2.0');
         assert.equal(res.id,id);
         assert.ok(Boolean(res.result)!==Boolean(res.error),'Ambiguous response');
         return res;
       };
       if(scenario==='preInit')failure(await send(call('status')));
-      const start=await send(rpc('initialize',init,1));
+      const start=await send(rpc('initialize',decision?{...init,capabilities:{elicitation:{}}}:init,1));
       assert.ok(start.result?.capabilities?.tools);
       assert.equal(start.result.protocolVersion,init.protocolVersion);
       await send(rpc('notifications/initialized'));
@@ -170,10 +210,10 @@ if(process.argv[2]==='--offline-child'){
       const [code,signal]=await exited;
       assert.equal(signal,null);
       assert.equal(code,0);
-      assert.equal(stdout.trim().split('\n').length,1+messages.length+Number(scenario==='preInit'),'Stray stdout or notification response');
+      assert.equal(stdout.trim().split('\n').length,1+messages.length+forms.length+Number(scenario==='preInit'),'Stray stdout or notification response');
       const audit=transport.trim().split('\n').filter(Boolean).map(l=>JSON.parse(l));
-      for(const item of audit)assert.ok(item.ok && /^\/v1\/(status|onboard|quote)$/.test(item.path),'Unexpected outbound request');
-      return {answers,audit};
+      for(const item of audit)assert.ok(item.ok && /^\/v1\/(status|onboard|quote|checkout|approve-domains)$/.test(item.path),'Unexpected outbound request');
+      return {answers,audit,forms};
     }finally{
       clearTimeout(watchdog);
       if(child.exitCode===null && child.signalCode===null)child.kill('SIGKILL');
@@ -199,11 +239,11 @@ if(process.argv[2]==='--offline-child'){
     assert.equal(m.server.mcp_config.env.STOB_INVITATION,'${user_config.invitation}');
     assert.ok(!JSON.stringify(m.server.mcp_config.args).includes('invitation'));
   });
-  test('initialize and discovery are offline and expose exactly three tools',async()=>{
+  test('initialize and discovery are offline and expose exactly five tools',async()=>{
     const {answers,audit}=await run([rpc('tools/list',{},1),rpc('ping',{},1)]);
     assert.equal(audit.length,0);
     const tools=answers[0].result.tools;
-    assert.deepEqual(tools.map(t=>t.name).sort(),['onboard','quote','status']);
+    assert.deepEqual(tools.map(t=>t.name).sort(),['approve_domains','checkout','onboard','quote','status']);
     for(const tool of tools)assert.ok(!/invitation|access_token|api_key/.test(JSON.stringify(tool.inputSchema)));
     assert.deepEqual(answers[1].result,{});
   });
@@ -291,10 +331,70 @@ if(process.argv[2]==='--offline-child'){
       failure(answers[0]);
     });
   }
-  for(const scenario of ['tampered','wrongRevision','badDomains']){
+  for(const scenario of ['tampered','wrongRevision','badDomains','badName','badTerms','wrongPrice']){
     test('reject quote with '+scenario+' data',async()=>{
       const {answers,audit}=await run([onboard(),getQuote()],scenario);
       assert.equal(audit.length,2);success(answers[0]);failure(answers[1]);
+    });
+  }
+  test('billing requires a host form and never accepts model consent arguments',async()=>{
+    const {audit,answers}=await run([approval(),approval('approve_domains')]);
+    assert.deepEqual(audit,[]);
+    answers.forEach(failure);
+    const r=await run([approval('checkout',{accepted:true}),approval('approve_domains',{accept_domains:true}),
+        approval('checkout',{quote_id:'short'})],'ok',token,'yes');
+    assert.deepEqual(r.audit,[]);
+    r.answers.forEach(failure);
+  });
+  for(const decision of ['no','false','typed','wrongId']){
+    test('reject absent or invalid human consent '+decision,async()=>{
+      const {audit,forms,answers}=await run([onboard(),approval()],'ok',token,decision);
+      assert.equal(forms.length,1);
+      assert.deepEqual(audit.map(r=>r.path),['/v1/onboard','/v1/quote']);
+      failure(answers[1]);
+    });
+  }
+  test('an expired, mismatched or incomplete quote cannot request a link',async()=>{
+    for(const [scenario,msg] of [['ok',approval('checkout',{quote_id:'b'.repeat(64)})],
+      ['expired',approval()],['domains',approval()],['ok',approval('approve_domains')]]){
+      const {audit,answers,forms}=await run([onboard(),msg],scenario,token,'yes');
+      assert.equal(forms.length,0);
+      assert.deepEqual(audit.map(x=>x.path),['/v1/onboard','/v1/quote']);
+      failure(answers[1]);
+    }
+  });
+  test('a separate approval for exact domain prices precedes confirmation of checkout',async()=>{
+    const {audit,answers,forms}=await run([onboard(),getQuote(),approval('approve_domains'),approval()],'domains',token,'yes');
+    assert.equal(success(answers[1]).domains_approved,false);
+    assert.equal(success(answers[2]).domains_approved,true);
+    assert.equal(success(answers[3]).status,'open');
+    assert.deepEqual(audit.map(r=>r.path),['/v1/onboard','/v1/quote','/v1/quote','/v1/approve-domains','/v1/quote','/v1/checkout']);
+    for(const i of [3,5])assert.deepEqual(audit[i].body,{quote_id:'d'.repeat(64)});
+    assert.deepEqual(forms.map(f=>f.requestedSchema.required[0]),['accept_domains','accept_quote']);
+    assert.match(forms[0].message,/first.invalid +US\$16\.50/);
+    assert.match(forms[0].message,/second.invalid +US\$16\.50/);
+    assert.match(forms[1].message,/US\$352\.00/);
+    assert.match(forms[1].message,/US\$319\.00 per month/);
+    assert.match(forms[1].message,/TEST/);
+  });
+  test('reconciliation rejects changed or unapproved domains',async()=>{
+    for(const scenario of ['modeSwitch','unconfirmed']){
+      const {answers}=await run([onboard(),approval('approve_domains')],scenario,token,'yes');
+      failure(answers[1]);
+    }
+  });
+  test('live mode must be clearly shown and match the link, with no payment request by the client',async()=>{
+    const {forms,audit,answers}=await run([onboard(true),approval()],'live',token,'yes');
+    assert.match(forms[0].message,/LIVE/);
+    assert.match(forms[0].message,/US\$399\.00 per month/);
+    assert.match(success(answers[1]).checkout_url,/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_live_/);
+    assert.deepEqual(audit.map(x=>x.path),['/v1/onboard','/v1/quote','/v1/checkout']);
+  });
+  for(const scenario of ['otherQuote','otherMode','otherSession','badUrl','query','fragment','unrelatedField','duplicateUrl','paid','offline']){
+    test('reject invalid Stripe checkout reply '+scenario+' without retries',async()=>{
+      const {audit,answers}=await run([onboard(),approval()],scenario,token,'yes');
+      assert.equal(audit.length,3);
+      failure(answers[1]);
     });
   }
 }

@@ -15,18 +15,23 @@ const wrapper = path.join(dir, 'bin/stob-claude.cjs');
 const tokenFile = path.join(dir, 'invitation');
 const packageDir = path.dirname(__dirname);
 const files = {
-  'extension/server/index.js': '15626e03732ba4a0eda319e8047403036f42c6d8ae14dda15e8728de265432b2',
-  'extension/manifest.json': '811f2ab08c386d6f315140e1be4cf6aaf4b6630224009bd490221c4523923baa'
+  'extension/server/index.js': '71483943ab813a7955caee242114fccbc3fbf87824dc95f3fc7b50ed441e4022',
+  'extension/manifest.json': '2fa0c8f28e07a19aa538214475f086ddf688846ed0afe8505b215f5d94d75c10'
 };
 const subdirs = ['bin', 'extension', 'extension/server'];
-const usage = `Stob.AI onboarding for Claude · Node.js 20 or newer
-  stob-claude install          Claude Desktop on macOS (open once, then fully quit)
-  stob-claude install --code   Claude Code for this user (requires the claude command)
+const usage = `Stob.AI onboarding · Node.js 20 or newer
+  stob-claude install             Claude Desktop on macOS (open once, then fully quit)
+  stob-claude install --code      Claude Code for this user (requires the claude command)
+  stob-claude install --codex     Local Codex CLI for this user (requires the codex command)
+  stob-claude install --openclaw  OpenClaw on a private Gateway host (requires the openclaw command)
+  node ~/.stob-claude/bin/stob-claude.cjs billing approve-domains
+  node ~/.stob-claude/bin/stob-claude.cjs billing checkout
   stob-claude --help
 
 Type the invitation only at the hidden terminal prompt. It stays in a private
 file under ~/.stob-claude. Setup does not contact Stob or verify service access.
-Start Claude again after setup. These tools stop at quote review.`;
+Start a fresh session after setup. Billing confirmations are separate.
+Only request a Stripe link if you intend to continue after quote review.`;
 
 class SetupError extends Error {}
 function check(ok, message = 'Unsafe file or directory. Check ownership and permissions.') {
@@ -177,8 +182,44 @@ function code() {
   }
 }
 
-async function install(useCode) {
-  const connect = useCode ? code : desktop();
+// Use each host's own configuration writer. In particular, "codex mcp add"
+// can silently replace an entry, including a disabled one. Check both before
+// prompting and just before registration. Keep CLI output private.
+function register(host) {
+  const codex = host === 'codex';
+  const inventory = codex ? ['mcp','list','--json'] : ['mcp','status','--json'];
+  const add = codex ? ['mcp','add','stob','--',process.execPath,wrapper] :
+    ['mcp','add','stob','--command',process.execPath,'--arg',wrapper,'--no-probe','--approval','prompt'];
+  const inspectMessage = 'Cannot check the ' + host + ' MCP registry. Verify the CLI version, account and settings.';
+  function run(args, readOutput) {
+    return execFileSync(host, args, {
+      cwd:home, encoding:'utf8', timeout:30000,
+      stdio:['ignore',readOutput ? 'pipe' : 'ignore','ignore']
+    });
+  }
+  function available() {
+    let servers;
+    try {
+      const data = JSON.parse(run(inventory, true));
+      servers = codex ? data : data.servers;
+      check(Array.isArray(servers) && servers.every(s => object(s) &&
+            typeof s.name === 'string' && s.name.length > 0));
+    } catch { throw new SetupError(inspectMessage); }
+    check(!servers.some(s => s.name.toLowerCase() === 'stob'),
+          'A stob entry already exists in ' + host + '. Review it before installing again.');
+  }
+  available();
+  return () => {
+    available();
+    try { run(add, false); }
+    catch {
+      throw new SetupError('Registration failed. Check ' + host + ' MCP settings before retrying.');
+    }
+  };
+}
+
+async function install(option) {
+  const connect = !option ? desktop() : option === '--code' ? code : register(option.slice(2));
   const current = info(dir);
   const bundle = {'bin/stob-claude.cjs': fs.readFileSync(__filename),
                   'package.json': fs.readFileSync(path.join(packageDir,'package.json'))};
@@ -208,7 +249,10 @@ async function install(useCode) {
       throw error;
     }
   }
-  console.log('Stob.AI installed locally. Restart Claude to use the onboarding tools. Service access is unverified.');
+  const next = option === '--codex' ? 'Start a new Codex session and check /mcp.' :
+    option === '--openclaw' ? 'Run openclaw mcp doctor stob and open a new private session.' :
+    'Restart Claude to use the onboarding tools.';
+  console.log('Stob.AI installed locally. ' + next + ' Service access is unverified.');
 }
 
 async function main(args) {
@@ -218,12 +262,21 @@ async function main(args) {
   directory(home);
   if (!args.length && __filename === wrapper) {
     process.env.STOB_INVITATION = installed();
-    require('../extension/server/index.js');
+    return require('../extension/server/index.js').start();
+  }
+  if (args[0] === 'billing' && __filename === wrapper) {
+    check(args.length === 2 && ['approve-domains','checkout'].includes(args[1]), usage);
+    check(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY,
+          'Review billing directly in your private terminal.');
+    process.env.STOB_INVITATION = installed();
+    try { await require('../extension/server/index.js').terminal(args[1].replace('-','_')); }
+    catch { throw new SetupError('Billing unconfirmed. Check your current quote and status before continuing.'); }
     return;
   }
-  check(args[0] === 'install' && (args.length === 1 || (args.length === 2 && args[1] === '--code')), usage);
+  check(args[0] === 'install' && (args.length === 1 ||
+        (args.length === 2 && ['--code','--codex','--openclaw'].includes(args[1]))), usage);
   process.umask(0o077);
-  await install(args[1] === '--code');
+  await install(args[1]);
 }
 
 main(process.argv.slice(2)).catch(err => {

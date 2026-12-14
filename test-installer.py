@@ -2,6 +2,8 @@
 
 A separate temporary HOME, private CLI stub and transient package copy are
 created for each case. No real Claude app, credential, network or npm is used.
+Set STOB_TEST_CODEX=1 to also test the installed Codex CLI using a temporary
+HOME and CODEX_HOME without opening an agent session.
 """
 from __future__ import annotations
 
@@ -43,19 +45,39 @@ const https=require('node:https');
 https.get=fail;
 https.request=(options,cb)=>{
   const headers=Object.fromEntries(Object.entries(options.headers).map(([k,v])=>[k.toLowerCase(),v]));
-  if(options.hostname!=='api.stob.ai'||options.path!=='/v1/status'||
+  const billing=process.env.BILLING_FIXTURE;
+  const actions=billing?['status','quote','approve-domains','checkout']:['status'];
+  const action=options.path.split('/').at(-1);
+  if(options.hostname!=='api.stob.ai'||!actions.includes(action)||options.path!=='/v1/'+action||
      options.protocol!=='https:'||options.method!=='POST'||options.rejectUnauthorized===false||
      crypto.createHash('sha256').update(headers.authorization||'').digest('hex')!=='@@DIGEST@@')fail();
-  fs.appendFileSync(path.join(home,'mock-requests'),'status\n');
+  fs.appendFileSync(path.join(home,'mock-requests'),action+'\n');
   const req=new EventEmitter();
   req.destroy=()=>{};
   req.end=payload=>{
-    if(payload!=='{}')fail();
-    const res=Readable.from([Buffer.from(JSON.stringify({
+    const quote_id='a'.repeat(64);
+    const expected=action==='status'?{}:action==='quote'?{expected_revision:1}:{quote_id};
+    if(payload!==JSON.stringify(expected))fail();
+    const data={
       status:'onboarding',complete:false,revision:0,live:false,missing:[],blockers:[],
       business:'',linkedin:false,new_domains:0,next_action:'answer_questions',
       quote_id:'',registry_pending:false,payment_verified:false,outreach:false,purchases:false,setup:null
-    }))]);
+    };
+    let response=data;
+    if (billing) {
+      const approved=billing==='approved'||action==='approve-domains';
+      const q={quote_id,revision:1,live:false,business:'Demo',linkedin:false,new_domains:1,
+               domains_approved:approved,domains:[{domain:'test.invalid',cents:1100}],
+               terms:'Synthetic test',monthly_cents:31900,initial_cents:33000,setup_cents:1100,
+               currency:'usd',expires_at:Math.floor(Date.now()/1000)+600,
+               inboxes:20,linkedin_senders:0,apollo_credit_target:4000};
+      if(action==='status')response={...data,revision:1,complete:true,quote_id,
+                                    status:approved?'quoted':'approval_required'};
+      else if(action==='checkout')response={quote_id,status:'open',live:false,
+        checkout_url:'https://checkout.stripe.com/c/pay/cs_test_OfflineOnly123'};
+      else response=q;
+    }
+    const res=Readable.from([Buffer.from(JSON.stringify(response))]);
     res.headers={'content-type':'application/json'};
     res.statusCode=200;
     queueMicrotask(()=>cb(res));
@@ -74,6 +96,31 @@ print('private-cli-marker',flush=True)
 print('private-cli-marker',file=sys.stderr,flush=True)
 if (home/'code-failure').exists():
     sys.exit(1)
+"""
+REGISTRY_STUB = r"""
+import json, os, pathlib, sys
+home = pathlib.Path.home()
+host = pathlib.Path(sys.argv[0]).name
+registry = home/(host+'-registry')
+servers = json.loads(registry.read_text()) if registry.exists() else []
+args = sys.argv[1:]
+with (home/(host+'-calls')).open('a') as out:
+    out.write(json.dumps([args, 'STOB_INVITATION' in os.environ])+'\n')
+print('private-cli-marker', file=sys.stderr)
+if args == ['mcp', 'list' if host=='codex' else 'status', '--json']:
+    if (home/'invalid-inventory').exists():
+        print((home/'invalid-inventory').read_text())
+    else:
+        print(json.dumps(servers if host=='codex' else {'servers':servers,'path':str(registry)}))
+elif args[:3] == ['mcp','add','stob']:
+    print('private-cli-marker')
+    if (home/'registration-failure').exists():
+        sys.exit(2)
+    servers=[s for s in servers if s['name']!='stob']
+    servers.append({'name':'stob','enabled':True,'args':args[3:]})
+    registry.write_text(json.dumps(servers))
+else:
+    sys.exit(3)
 """
 
 
@@ -107,6 +154,10 @@ class Installer(unittest.TestCase):
         stub=self.bin/'claude'
         stub.write_text('#!'+sys.executable+' -B\n'+STUB)
         stub.chmod(0o700)
+        for host in ('codex','openclaw'):
+            stub=self.bin/host
+            stub.write_text('#!'+sys.executable+' -B\n'+REGISTRY_STUB)
+            stub.chmod(0o700)
         # No ambient API keys, host CLI, npm credentials, config or default PATH.
         self.env={'HOME':str(self.home),'PATH':str(self.bin),'TMPDIR':str(self.sandbox),
                   'LANG':'C.UTF-8','TERM':'xterm','PYTHONDONTWRITEBYTECODE':'1'}
@@ -129,12 +180,15 @@ class Installer(unittest.TestCase):
             for s in (self.invitation, self.other, 'private-cli-marker', *self.seen):
                 self.assertFalse(s.encode() in raw,'Sensitive input or raw subprocess output was echoed')
 
-    def cli(self,*args,answer=None,success=True,cancel=False,before_send=None):
-        """Use a real TTY. Never type unless a prompt is visible and echo is off."""
+    def cli(self,*args,answer=None,success=True,cancel=False,before_send=None,billing=False):
+        """Use a real TTY. Realistic billing confirmations contain no secrets."""
+        if billing:self.assertIn(answer,('YES',''))
         supplied=self.invitation if answer is None else answer
         if len(supplied)>=10:
             self.seen.add(supplied)
         argv=[str(NODE),'--require',str(self.guard),str(self.script),'install',*args]
+        if billing:argv[3:]=[str(self.wrapper),'billing',*args]
+        prompt=b'Type YES to confirm' if billing else PROMPT
         pid,fd=pty.fork()
         if pid==0:
             try:
@@ -157,8 +211,8 @@ class Installer(unittest.TestCase):
                         data=b''
                     if not data:eof=True
                     else:out.extend(data)
-                if not sent and not eof and PROMPT in out:
-                    if not termios.tcgetattr(fd)[3] & termios.ECHO:
+                if not sent and not eof and prompt in out:
+                    if billing or not termios.tcgetattr(fd)[3] & termios.ECHO:
                         if before_send:before_send()
                         os.write(fd,b'\x03' if cancel else supplied.encode()+b'\r')
                         sent=True
@@ -177,6 +231,7 @@ class Installer(unittest.TestCase):
         self.assertIsNotNone(status,'Prompt or TTY process did not terminate in time')
         self.assertEqual(status==0,success,'Unexpected installer result: '+out.decode(errors='replace')[:300])
         if success:self.assertTrue(sent,'No secure prompt received')
+        if billing:return bytes(out)
         self.assertFalse((self.home/'mock-requests').exists(),'Installation must not contact the service')
         return sent
 
@@ -225,11 +280,37 @@ class Installer(unittest.TestCase):
         self.assertEqual([v['id'] for v in replies],[1,2,3])
         self.assertEqual(replies[0]['result']['protocolVersion'],'2025-06-18')
         self.assertEqual(sorted(t['name'] for t in replies[1]['result']['tools']),
-                         ['onboard','quote','status'])
+                         ['approve_domains','checkout','onboard','quote','status'])
         result=replies[2]['result']
         self.assertFalse(result.get('isError',False))
         self.assertEqual(json.loads(result['content'][0]['text'])['status'],'onboarding')
         self.assertEqual((self.home/'mock-requests').read_text(),'status\n')
+
+    def test_billing_cannot_receive_piped_consent(self):
+        self.desktop_setup()
+        self.cli()
+        for action in ('approve-domains','checkout'):
+            self.assertNotEqual(self.pipe(self.wrapper,['billing',action],b'YES\n').returncode,0)
+        self.assertFalse((self.home/'mock-requests').exists())
+
+    def test_billing_separate_terminal_confirmations(self):
+        self.desktop_setup()
+        self.cli()
+        self.env['BILLING_FIXTURE']='pending'
+        history=self.home/'mock-requests'
+        out=self.cli('approve-domains',answer='YES',billing=True)
+        self.assertIn(b'test.invalid   US$11.00',out)
+        self.assertNotIn(b'checkout.stripe.com',out)
+        self.assertEqual(history.read_text().splitlines(),['status','quote','approve-domains'])
+        self.env['BILLING_FIXTURE']='approved'
+        out=self.cli('checkout',answer='',success=False,billing=True)
+        self.assertIn(b'US$330.00',out)
+        self.assertNotIn(b'checkout.stripe.com',out)
+        self.assertNotIn('checkout',history.read_text())
+        out=self.cli('checkout',answer='YES',billing=True)
+        self.assertIn(b'Stob.AI | TEST',out)
+        self.assertIn(b'https://checkout.stripe.com/c/pay/cs_test_OfflineOnly123',out)
+        self.assertEqual(history.read_text().splitlines().count('checkout'),1)
 
     def test_help_and_absent_desktop_are_nonmutating(self):
         self.assertEqual(self.pipe(self.script,['--help'],b'').returncode,0)
@@ -414,6 +495,112 @@ class Installer(unittest.TestCase):
         self.assertTrue(self.registration.exists())
         self.assertFalse(self.root.exists() or self.config.exists())
         self.verify_absent(self.registration.read_bytes())
+
+    def expect_host(self,host):
+        before=[{'name':'other','enabled':False,'args':['--preserve']}]
+        registry=self.home/(host+'-registry')
+        registry.write_text(json.dumps(before))
+        self.cli('--'+host)
+        self.assertFalse(self.registration.exists() or self.config.exists())
+        self.expect_files()
+        codex=host=='codex'
+        inventory=['mcp','list' if codex else 'status','--json']
+        launch=(['--',str(NODE),str(self.wrapper)] if codex else
+                ['--command',str(NODE),'--arg',str(self.wrapper),'--no-probe','--approval','prompt'])
+        calls=[json.loads(row) for row in (self.home/(host+'-calls')).read_text().splitlines()]
+        self.assertEqual(calls,[[inventory,False],[inventory,False],[['mcp','add','stob']+launch,False]])
+        self.assertEqual(json.loads(registry.read_text()),before+[{'name':'stob','enabled':True,'args':launch}])
+        prior=registry.read_bytes()
+        self.assertFalse(self.cli('--'+host,success=False))
+        self.assertEqual(registry.read_bytes(),prior)
+        shutil.rmtree(self.source)
+        self.handshake()
+
+    def test_codex_uses_local_stdio_and_preserves_other_servers(self):
+        self.expect_host('codex')
+
+    def test_openclaw_uses_local_stdio_with_running_gateway_support(self):
+        self.expect_host('openclaw')
+
+    def test_missing_cli_fails_before_secret_prompt(self):
+        for host in ('codex','openclaw'):
+            (self.bin/host).unlink()
+            self.assertFalse(self.cli('--'+host,success=False))
+        self.assertFalse(self.root.exists())
+
+    def test_invalid_registry_fails_before_secret_prompt(self):
+        for host in ('codex','openclaw'):
+            for value in ('private-cli-marker','{"ok":false}', '[{}]', '{"servers":[{"unknown":1}]}'):
+                (self.home/'invalid-inventory').write_text(value)
+                self.assertFalse(self.cli('--'+host,success=False))
+        self.assertFalse(self.root.exists())
+
+    def test_concurrent_add_is_preserved_even_if_disabled(self):
+        for host in ('codex','openclaw'):
+            registry=self.home/(host+'-registry')
+            external=json.dumps([{'name':'stob','enabled':False,'args':['keep']}])
+            self.assertTrue(self.cli('--'+host,before_send=lambda:registry.write_text(external),success=False))
+            self.assertEqual(registry.read_text(),external)
+            self.assertFalse(self.root.exists())
+
+    def test_registration_failures_preserve_old_install_only(self):
+        (self.home/'registration-failure').touch()
+        for host in ('codex','openclaw'):
+            self.assertTrue(self.cli('--'+host,success=False))
+            self.assertFalse(self.root.exists())
+        self.desktop_setup()
+        self.cli()
+        prior=self.config.read_bytes()
+        for host in ('codex','openclaw'):
+            self.assertTrue(self.cli('--'+host,success=False))
+            self.assertEqual(self.config.read_bytes(),prior)
+            self.expect_files()
+
+    def test_multiple_hosts_share_one_local_identity(self):
+        self.desktop_setup()
+        self.cli()
+        prior=self.config.read_bytes()
+        self.cli('--codex')
+        self.cli('--openclaw',answer=self.other,success=False)
+        self.assertFalse((self.home/'openclaw-registry').exists())
+        self.cli('--openclaw')
+        self.expect_files()
+        self.assertEqual(self.config.read_bytes(),prior)
+        self.handshake()
+
+    def test_multiple_or_unknown_targets_rejected_without_prompt(self):
+        for args in [('--codex','--openclaw'),('--openclaw','--code'),('--unknown',)]:
+            self.assertFalse(self.cli(*args,success=False))
+        self.assertFalse(self.root.exists())
+
+    @unittest.skipUnless(os.environ.get('STOB_TEST_CODEX')=='1','Optional isolated Codex CLI check')
+    def test_real_codex_cli_in_isolated_home(self):
+        codex=shutil.which('codex')
+        self.assertIsNotNone(codex)
+        (self.bin/'codex').unlink()
+        (self.bin/'codex').symlink_to(codex)
+        location=self.home/'.codex'
+        location.mkdir(mode=0o700)
+        self.env['CODEX_HOME']=str(location)
+        config=location/'config.toml'
+        config.write_text('project_doc_max_bytes = 31600\n[mcp_servers.other]\ncommand = "preserve"\nenabled = false\n')
+        self.cli('--codex')
+        self.verify_absent(config.read_bytes())
+        self.assertIn('project_doc_max_bytes = 31600',config.read_text())
+        result=subprocess.run([codex,'mcp','list','--json'],env=self.env,cwd=self.home,
+                              capture_output=True,check=True,timeout=10)
+        self.verify_absent(result.stdout,result.stderr)
+        servers={s['name']:s for s in json.loads(result.stdout)}
+        self.assertFalse(servers['other']['enabled'])
+        self.assertEqual(servers['other']['transport']['command'],'preserve')
+        self.assertEqual(servers['stob']['transport']['type'],'stdio')
+        self.assertEqual(servers['stob']['transport']['command'],str(NODE))
+        self.assertEqual(servers['stob']['transport']['args'],[str(self.wrapper)])
+        self.assertTrue(servers['stob']['enabled'])
+        saved=config.read_bytes()
+        self.assertFalse(self.cli('--codex',success=False))
+        self.assertEqual(config.read_bytes(),saved)
+        self.handshake()
 
 
 if __name__=='__main__':

@@ -12,7 +12,12 @@ manifest = json.loads((src / files[0]).read_text(encoding='utf-8'))
 assert manifest['server']['entry_point'] == files[1]
 assert manifest['user_config']['invitation']['sensitive'] is True
 assert manifest['server']['mcp_config']['env'] == {'STOB_INVITATION':'${user_config.invitation}'}
-assert [x['name'] for x in manifest['tools']] == ['status','onboard','quote']
+assert [x['name'] for x in manifest['tools']] == ['status','onboard','quote','approve_domains','checkout']
+assert manifest['version'] == json.loads((root/'package.json').read_text())['version']
+installer = (root/'bin/stob-claude.cjs').read_text()
+for filename in files:
+    digest = sha256((src/filename).read_bytes()).hexdigest()
+    assert f"'extension/{filename}': '{digest}'" in installer, 'Installer hash mismatch'
 with ZipFile(target, 'w') as bundle:
     for filename in files:
         path = src / filename

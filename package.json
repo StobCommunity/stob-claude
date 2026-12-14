@@ -1,8 +1,8 @@
 {
   "name": "stob-claude",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Stob.AI onboarding and quote review for Claude Desktop and Claude Code",
+  "description": "Stob.AI onboarding, quotes and Stripe link requests for Claude, Codex and OpenClaw",
   "type": "commonjs",
   "engines": { "node": ">=20" },
   "bin": { "stob-claude": "bin/stob-claude.cjs" },
