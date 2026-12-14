@@ -60,7 +60,8 @@ https.get=fail;
 https.request=(options,cb)=>{
   const headers=Object.fromEntries(Object.entries(options.headers).map(([k,v])=>[k.toLowerCase(),v]));
   const billing=process.env.BILLING_FIXTURE;
-  const actions=billing?['status','quote','approve-domains','checkout']:['status'];
+  const sub=billing?.startsWith('sub.');
+  const actions=sub ? ['subscription','cancel-subscription'] : billing ? ['status','quote','approve-domains','checkout']:['status'];
   const action=options.path.split('/').at(-1);
   if(options.hostname!=='api.stob.ai'||!actions.includes(action)||options.path!=='/v1/'+action||
      options.protocol!=='https:'||options.method!=='POST'||options.rejectUnauthorized===false||
@@ -70,7 +71,10 @@ https.request=(options,cb)=>{
   req.destroy=()=>{};
   req.end=payload=>{
     const quote_id='a'.repeat(64);
-    const expected=action==='status'?{}:action==='quote'?{expected_revision:1}:{quote_id};
+    const choice=billing==='sub.withdraw'?'withdraw':billing==='sub.final'?'accept_final':'end';
+    const confirmation='c9'.repeat(32);
+    const expected=action==='subscription'?{}:action==='cancel-subscription'?{confirmation,choice}:
+          action==='status'?{}:action==='quote'?{expected_revision:1}:{quote_id};
     if(payload!==JSON.stringify(expected))fail();
     const data={
       status:'onboarding',complete:false,revision:0,live:false,missing:[],blockers:[],
@@ -79,13 +83,24 @@ https.request=(options,cb)=>{
       guidance:{stage:'Your business',step:1,steps:6,remaining:1,message:'Continue from the saved answer.'},payment_verified:false,outreach:false,purchases:false,setup:null
     };
     let response=data;
-    if (billing) {
-      const approved=billing==='approved'||action==='approve-domains';
+    if (sub) {
+      const late=billing!=='sub.end';
+      const done=action==='cancel-subscription';
+      const due=Date.UTC(2032,5,12,8,30)/1000;
+      const paying=late&&(!done||choice==='accept_final');
+      const stopped=done&&!paying;
+      response={status:done?'scheduled':'active',monthly_cents:31900,notice_days:5,live:false,
+        paid_until:due,renewal_at:stopped?0:due,deadline:stopped?0:due-5*86400,
+        ends_at:due+(paying?30:0)*86400,final_cents:paying?31900:0,
+        confirmation:stopped?'':done?'cf'.repeat(32):confirmation};
+    } else if (billing) {
+      const approved=billing!=='pending'||action==='approve-domains';
       const q={quote_id,revision:1,live:false,business:'Demo',linkedin:false,new_domains:1,
                domains_approved:approved,domains:[{domain:'test.invalid',cents:1100}],
                terms:'Synthetic test',monthly_cents:31900,initial_cents:33000,setup_cents:1100,
                currency:'usd',expires_at:Math.floor(Date.now()/1000)+600,
                inboxes:20,linkedin_senders:0,prospecting_credit_target:4000};
+      if(billing==='notice')q.terms='Synthetic test, deadline 120 hours before renewal.';
       if(action==='status')response={...data,revision:1,complete:true,quote_id,
                                     status:approved?'quoted':'approval_required'};
       else if(action==='checkout')response={quote_id,status:'open',live:false,
@@ -208,16 +223,20 @@ class Installer(unittest.TestCase):
         self.assertEqual(lines[:1],[CHAT_PROMPT])
 
     def cli(self,*args,answer=None,success=True,cancel=False,before_send=None,billing=False,
-            renew=False,confirm='REPLACE'):
+            renew=False,confirm='REPLACE',final=None):
         """Use a real TTY. Realistic billing confirmations contain no secrets."""
-        if billing:self.assertIn(answer,('YES',''))
+        if billing:self.assertIn(answer,('YES','','END','WITHDRAW','FINAL'))
+        choice=billing and args==('cancel',)
+        read_only=billing and args==('subscription',)
+        if choice or read_only:self.seen.update({'c9'*32,'cf'*32})
+        if final is not None:self.assertIn(final,('PAY 319','PAY 399','YES',''))
         supplied=self.invitation if answer is None else answer
         if len(supplied)>=10:
             self.seen.add(supplied)
         argv=[str(NODE),'--require',str(self.guard),str(self.script),'install',*args]
         if billing:argv[3:]=[str(self.wrapper),'billing',*args]
         if renew:argv[4]='renew'
-        prompt=b'Type YES to confirm' if billing else PROMPT
+        prompt=b'Enter your choice or press Return' if choice else b'Type YES to confirm' if billing else PROMPT
         pid,fd=pty.fork()
         if pid==0:
             try:
@@ -226,7 +245,7 @@ class Installer(unittest.TestCase):
             finally:
                 os._exit(97)
         out=bytearray()
-        sent=confirmed=False
+        sent=confirmed=final_sent=False
         status=None
         eof=False
         deadline=time.monotonic()+6
@@ -250,6 +269,9 @@ class Installer(unittest.TestCase):
                         if before_send:before_send()
                         os.write(fd,b'\x03' if cancel else supplied.encode()+b'\r')
                         sent=True
+                if sent and final is not None and not final_sent and b'Enter the exact payment confirmation' in out:
+                    os.write(fd,final.encode()+b'\r')
+                    final_sent=True
                 if status is None:
                     done,result=os.waitpid(pid,os.WNOHANG)
                     if done:status=os.waitstatus_to_exitcode(result)
@@ -264,7 +286,9 @@ class Installer(unittest.TestCase):
         self.verify_absent(out)
         self.assertIsNotNone(status,'Prompt or TTY process did not terminate in time')
         self.assertEqual(status==0,success,'Unexpected installer result: '+out.decode(errors='replace')[:300])
-        if success:self.assertTrue(sent,'No secure prompt received')
+        if success and not read_only:self.assertTrue(sent,'No secure prompt received')
+        if read_only:self.assertFalse(sent)
+        if final is not None:self.assertTrue(final_sent)
         self.check_chat_prompt(out,CLIENTS[args] if success and not billing and not renew else None)
         if renew and success:self.assertIn(b'Replacement saved locally.',out)
         if billing:return bytes(out)
@@ -318,7 +342,7 @@ class Installer(unittest.TestCase):
         self.assertEqual([v['id'] for v in replies],[1,2,3])
         self.assertEqual(replies[0]['result']['protocolVersion'],'2025-06-18')
         self.assertEqual(sorted(t['name'] for t in replies[1]['result']['tools']),
-                         ['approve_domains','checkout','connect_crm','crm_status','onboard','quote','status'])
+                         ['approve_domains','cancel_subscription','checkout','connect_crm','crm_status','onboard','quote','status','subscription'])
         result=replies[2]['result']
         self.assertFalse(result.get('isError',False))
         self.assertEqual(json.loads(result['content'][0]['text'])['status'],'onboarding')
@@ -327,7 +351,7 @@ class Installer(unittest.TestCase):
     def test_billing_cannot_receive_piped_consent(self):
         self.desktop_setup()
         self.cli()
-        for action in ('approve-domains','checkout'):
+        for action in ('approve-domains','checkout','cancel','subscription'):
             self.assertNotEqual(self.pipe(self.wrapper,['billing',action],b'YES\n').returncode,0)
         self.assertFalse((self.home/'mock-requests').exists())
 
@@ -349,6 +373,52 @@ class Installer(unittest.TestCase):
         self.assertIn(b'Stob.AI | TEST',out)
         self.assertIn(b'https://checkout.stripe.com/c/pay/cs_test_OfflineOnly123',out)
         self.assertEqual(history.read_text().splitlines().count('checkout'),1)
+
+    def test_terminal_subscription_is_private_and_read_only(self):
+        self.cli('--code')
+        self.env['BILLING_FIXTURE']='sub.withdraw'
+        output=self.cli('subscription',answer='',billing=True)
+        self.assertIn(b'2032-06-07 08:30:00 UTC',output)
+        self.assertIn(b'US$319.00',output)
+        self.assertNotIn(b'confirmation',output)
+        self.assertEqual((self.home/'mock-requests').read_text().splitlines(),['subscription'])
+
+    def test_terminal_cancel_and_withdrawal(self):
+        self.cli('--code')
+        history=self.home/'mock-requests'
+        for mode,reply in [('sub.end','END'),('sub.withdraw','WITHDRAW')]:
+            self.env['BILLING_FIXTURE']=mode
+            history.write_text('')
+            self.cli('cancel',answer='',success=False,billing=True)
+            self.assertEqual(history.read_text().splitlines(),['subscription'])
+            result=self.cli('cancel',answer=reply,billing=True)
+            self.assertIn(b'No further automatic payment',result)
+            self.assertEqual(history.read_text().splitlines(),['subscription','subscription','cancel-subscription'])
+
+    def test_terminal_final_renewal_requires_reaffirmation(self):
+        self.cli('--code')
+        self.env['BILLING_FIXTURE']='sub.final'
+        history=self.home/'mock-requests'
+        for response in ('','YES','PAY 399'):
+            history.write_text('')
+            self.cli('cancel',answer='FINAL',final=response,success=False,billing=True)
+            self.assertEqual(history.read_text().splitlines(),['subscription'])
+        result=self.cli('cancel',answer='FINAL',final='PAY 319',billing=True)
+        self.assertIn(b'type PAY 319',result)
+        self.assertIn(b'one final monthly renewal of US$319.00',result)
+        self.assertIn(b'2032-07-12 08:30:00 UTC',result)
+        self.assertIn(b'One final renewal is scheduled',result)
+        self.assertEqual(history.read_text().splitlines(),['subscription','subscription','cancel-subscription'])
+
+    def test_terminal_notice_and_charge_confirmation(self):
+        self.cli('--code')
+        self.env['BILLING_FIXTURE']='notice'
+        output=self.cli('checkout',answer='',success=False,billing=True)
+        self.assertIn(b'I agree to the 5-day (120-hour) notice period',output)
+        self.assertIn(b'first and recurring charges',output)
+        self.assertNotIn('checkout',(self.home/'mock-requests').read_text())
+        output=self.cli('checkout',answer='YES',billing=True)
+        self.assertIn(b'Private checkout link',output)
 
     def test_help_and_absent_desktop_are_nonmutating(self):
         self.assertEqual(self.pipe(self.script,['--help'],b'').returncode,0)
@@ -399,10 +469,7 @@ class Installer(unittest.TestCase):
     def test_renew_preserves_earlier_release_files(self):
         self.cli('--code')
         pins=runpy.run_path(str(HERE/'test-update.py'))
-        original_130=dict(zip(map(str,FILES),[
-            '3a8dfe08efc4827cbfb796d3f50c2a5e00dab1af','747150c2182dbbfdff41b051dc2e4a8a81cda103',
-            'db719d910442947bada43648c0e404f2c526c39b','5cd3c98556946c505e4b898dc9e6b4a080bca7b7']))
-        for blobs in (pins['BLOBS'],pins['BLOBS_120'],original_130):
+        for blobs in (pins['BLOBS'],pins['BLOBS_120'],pins['BLOBS_130'],pins['BLOBS_130_RENEW']):
             with self.subTest(version=blobs[str(FILE)]):
                 self.secret.write_text(self.invitation)
                 before={}
@@ -413,9 +480,10 @@ class Installer(unittest.TestCase):
                 self.cli(renew=True,answer=self.other)
                 self.assertTrue(self.secret.read_text()==self.other)
                 self.assertTrue(all((self.root/rel).read_bytes()==data for rel,data in before.items()))
-        self.cli('--codex',answer=self.other)
+        self.assertFalse(self.cli('--codex',answer=self.other,success=False))
         self.assertEqual(self.pipe(self.script,['update'],b'').returncode,0)
-        self.assertEqual(self.wrapper.read_bytes(),before[str(FILE)])
+        self.cli('--codex',answer=self.other)
+        self.assertEqual(self.wrapper.read_bytes(),self.script.read_bytes())
 
     def test_renew_requires_explicit_confirmation_and_hidden_input(self):
         self.assertFalse(self.cli(renew=True,success=False,answer=self.other))

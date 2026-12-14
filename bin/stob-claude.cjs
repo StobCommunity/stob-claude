@@ -15,8 +15,8 @@ const wrapper = path.join(dir, 'bin/stob-claude.cjs');
 const tokenFile = path.join(dir, 'invitation');
 const packageDir = path.dirname(__dirname);
 const files = {
-  'extension/server/index.js': '6a3ac1e851ab27b5724d9a38bf61a06befc13fc4d1e3db15a0c6ba5e65464a52',
-  'extension/manifest.json': '9fe6eb1c598728eb217ffaed498ad1927877d69dd03cd894f38635980f4562fe'
+  'extension/server/index.js': 'cf4093dadadcdd01a3f246438958d28cadaae530e3b29afdfba378fe588d2e18',
+  'extension/manifest.json': 'c0618a0227f4f9fa9fecbee0b395866cd9287fdc120ade6c6d16ed45bd5ad1b5'
 };
 const subdirs = ['bin', 'extension', 'extension/server'];
 const usage = `Stob.AI onboarding · Node.js 20 or newer
@@ -24,10 +24,12 @@ const usage = `Stob.AI onboarding · Node.js 20 or newer
   stob-claude install --code      Claude Code for this user (requires the claude command)
   stob-claude install --codex     Local Codex CLI for this user (requires the codex command)
   stob-claude install --openclaw  OpenClaw on a private Gateway host (requires the openclaw command)
-  stob-claude update              Update an unmodified 1.1.2 or 1.2.0 terminal installation in place
+  stob-claude update              Update an unmodified 1.1.2, 1.2.0 or 1.3.0 terminal installation
   stob-claude renew               Save a replacement invitation from Stob for this business
   node ~/.stob-claude/bin/stob-claude.cjs billing approve-domains
   node ~/.stob-claude/bin/stob-claude.cjs billing checkout
+  node ~/.stob-claude/bin/stob-claude.cjs billing subscription
+  node ~/.stob-claude/bin/stob-claude.cjs billing cancel
   stob-claude --help
 
 Type the invitation only at the hidden terminal prompt. It stays in a private
@@ -236,7 +238,8 @@ function sourceBundle() {
 // Exact public release bytes. Only the launcher differs in the first 1.3.0 release.
 // An update never moves or stages the private invitation.
 const original130 = {
-  ...files,
+  'extension/server/index.js': '6a3ac1e851ab27b5724d9a38bf61a06befc13fc4d1e3db15a0c6ba5e65464a52',
+  'extension/manifest.json': '9fe6eb1c598728eb217ffaed498ad1927877d69dd03cd894f38635980f4562fe',
   'package.json': 'bcd5146a6e29e60d921df2cc3614f4f4d646c5d5b405315849b8bb099f45ecf9',
   'bin/stob-claude.cjs': 'af7ac53919e06be444747146ebe534e7f9ea7a7e5312b6350b1729d42d331764'
 };
@@ -250,10 +253,13 @@ const supported = [{
   "extension/manifest.json": "27425ebf97131cceba69989ddb2d524aaa1add0473e7506e678d3fe0f3da1b14",
   "package.json": "0ac9ebfa0c9e8e03d65592c087be5cff752cbca0fa2f3e7aebea2f7938d1ec0b",
   "bin/stob-claude.cjs": "104d71393ed03f46c39d38d14fbec8a097ca7d05a09cd68bf69d2e4fd2e8b22a"
+},original130,{
+  ...original130,
+  'bin/stob-claude.cjs': 'bc3b4f08021f66c74999e180d2cfa4ecd1ba8a4ede26822bd10341b32afeb495'
 }];
 const updateDir = path.join(home,'.stob-claude.update');
 const digest = data => createHash('sha256').update(data).digest('hex');
-const updateError = 'Use an unmodified 1.1.2, 1.2.0 or 1.3.0 terminal installation or contact Stob.';
+const updateError = 'Use an unmodified 1.1.2, 1.2.0, 1.3.0 or 1.5.0 terminal installation or contact Stob.';
 const modeFor = name => name === 'bin/stob-claude.cjs' ? 0o700 : 0o600;
 function updateFile(file,name) {
   check((info(file)?.mode & 0o7777) === modeFor(name), updateError);
@@ -271,8 +277,7 @@ function updateState(bundle) {
   }
   const invitation = digest(valid(updateFile(tokenFile,'invitation').toString('utf8')));
   const bytes = names.map(n => updateFile(path.join(dir,n),n));
-  const current = names.every((n,i) => bytes[i].equals(bundle[n])) ||
-                  names.every((n,i) => digest(bytes[i]) === original130[n]);
+  const current = names.every((n,i) => bytes[i].equals(bundle[n]));
   const previous = supported.find(release => names.every((n,i) => digest(bytes[i]) === release[n]));
   check(current || previous,updateError);
   return {current,invitation,previous,launcher:digest(bytes[names.indexOf('bin/stob-claude.cjs')])};
@@ -280,8 +285,8 @@ function updateState(bundle) {
 
 function checkedBundle() {
   const bundle = sourceBundle();
-  check(digest(bundle['package.json']) === original130['package.json'] &&
-        JSON.parse(bundle['extension/manifest.json']).version === '1.3.0',updateError);
+  check(digest(bundle['package.json']) === '47605ec5fc117ed8e2e20f4a160d9341a6d8a9f10a8b3c5d3c17a4d43a18b72b' &&
+        JSON.parse(bundle['extension/manifest.json']).version === '1.5.0',updateError);
   return bundle;
 }
 
@@ -340,7 +345,7 @@ function update() {
   const initial = updateState(bundle);
   const busy = 'Another update or recovery folder exists. Check with Stob before retrying.';
   check(!info(updateDir),busy);
-  if (initial.current) return console.log('Stob.AI 1.3.0 is already installed.');
+  if (initial.current) return console.log('Stob.AI 1.5.0 is already installed.');
   const previous = initial.previous;
   const plan = Object.keys(previous).map((name,i) => ({
     name, target:path.join(dir,name), stage:path.join(updateDir,'new-'+i), backup:path.join(updateDir,'old-'+i)
@@ -389,7 +394,7 @@ function update() {
       } catch { console.error('Contact Stob about the remaining ~/.stob-claude.update folder.'); }
     }
   }
-  console.log('Stob.AI updated to 1.3.0. Restart your app and ask Stob to resume onboarding.');
+  console.log('Stob.AI updated to 1.5.0. Restart your app and ask Stob to resume onboarding.');
 }
 
 async function install(option) {
@@ -447,12 +452,12 @@ async function main(args) {
     return require('../extension/server/index.js').start();
   }
   if (args[0] === 'billing' && __filename === wrapper) {
-    check(args.length === 2 && ['approve-domains','checkout'].includes(args[1]), usage);
+    check(args.length === 2 && ['approve-domains','checkout','subscription','cancel'].includes(args[1]), usage);
     check(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY,
           'Review billing directly in your private terminal.');
     process.env.STOB_INVITATION = installed();
-    try { await require('../extension/server/index.js').terminal(args[1].replace('-','_')); }
-    catch { throw new SetupError('Billing unconfirmed. Check your current quote and status before continuing.'); }
+    try { await require('../extension/server/index.js').terminal(args[1] === 'cancel' ? 'cancel_subscription' : args[1].replace('-','_')); }
+    catch { throw new SetupError('Billing unconfirmed. Check your subscription or contact Stob before retrying.'); }
     return;
   }
   check(args[0] === 'install' && (args.length === 1 ||

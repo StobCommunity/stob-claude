@@ -1,6 +1,8 @@
 # Stob.AI for Claude, Codex and OpenClaw
 
-**Have your private Stob invitation ready.** Choose your app below, install Stob and [start a private chat](#start-onboarding). Already connected? Ask **“Use Stob to resume my onboarding.”** If you installed version 1.1.2 or 1.2.0 from Terminal, [update it here](#update-a-terminal-installation).
+**Have your private Stob invitation ready.** Choose your app below, install Stob and [start a private chat](#start-onboarding). Already connected? Ask **“Use Stob to resume my onboarding.”** If you installed version 1.1.2, 1.2.0 or 1.3.0 from Terminal, [update it here](#update-a-terminal-installation).
+
+**Checking your renewal?** Ask **“Use Stob to show my subscription, cancellation deadline and paid-through date.”** See [how to cancel](#check-or-cancel-your-subscription).
 
 **Access expired?** Request a new invitation from Stob for the same business, then [replace your saved invitation](#replace-your-saved-invitation). Your saved answers and subscription stay in place.
 
@@ -66,7 +68,7 @@ Run `openclaw mcp doctor stob` and open a new private conversation. See the [Cod
 
 ## Update a terminal installation
 
-If you used a terminal command to install Stob **1.1.2 or 1.2.0**, finish any open Stob requests. On the same computer, under the same account, run this once for all your connected apps.
+If you used a terminal command to install Stob **1.1.2, 1.2.0 or 1.3.0**, finish any open Stob requests. On the same computer, under the same account, run this once for all your connected apps.
 
 ```sh
 npx github:StobCommunity/stob-claude update
@@ -74,13 +76,13 @@ npx github:StobCommunity/stob-claude update
 
 The updater keeps your saved invitation in place and leaves your app settings alone. It never asks you to paste your invitation. Restart your app or open a new agent session, then ask **“Use Stob to resume my onboarding.”**
 
-The updater accepts unmodified terminal installations of 1.1.2 and 1.2.0. It leaves an existing 1.3.0 installation alone. If you used the Claude Desktop extension file, download the latest extension instead. If the update stops, see [update troubleshooting](./SETUP.md#update-troubleshooting).
+The updater accepts unmodified terminal installations of 1.1.2, 1.2.0 and both releases of 1.3.0. It leaves an existing 1.5.0 installation alone. If you used the Claude Desktop extension file, download the latest extension instead. If the update stops, see [update troubleshooting](./SETUP.md#update-troubleshooting).
 
 ## Replace your saved invitation
 
 If you lose an invitation or share it accidentally, ask Stob to revoke it immediately. Once Stob issues a replacement for your business, update each computer or Gateway where you use Stob. Replacing an invitation leaves your account, saved answers and billing unchanged.
 
-**Terminal installations of 1.1.2, 1.2.0 or 1.3.0** share one invitation across the connected apps on the same operating system account. Finish any active requests. From that account, run this once in a private terminal.
+**Terminal installations of 1.1.2, 1.2.0, 1.3.0 or 1.5.0** share one invitation across the connected apps on the same operating system account. Finish any active requests. From that account, run this once in a private terminal.
 
 ```sh
 npx github:StobCommunity/stob-claude renew
@@ -130,11 +132,31 @@ Creating a link grants no access. You decide whether to consent in your browser.
 Checkout is available only for enabled businesses. **TEST** makes no real charge. **Completing LIVE checkout starts a monthly subscription that renews automatically.** Check your business name, plan, first payment, renewal price and terms before continuing.
 
 1. If you requested domains, ask **“Use Stob to review my domain prices for approval.”** Confirm the exact names and one-time costs in the form. This records your approval only.
-2. When you're ready, ask **“Use Stob to review this quote and request a private checkout link.”** Confirm the quote in a separate form. Requesting the link makes no charge.
-3. Open only the link returned in your private Stob conversation or terminal. Check that the address uses HTTPS and the website address matches the domain in the original link exactly. If the address or amounts differ, stop and contact Stob. Enter card details only on the checkout page.
+2. When you're ready, ask **“Use Stob to review this quote and request a private checkout link.”** Confirm the initial and recurring amounts. For new business terms, explicitly accept the five-day notice period too. A link request makes no charge.
+3. Open only the link returned in your private Stob conversation or terminal. Check that the address uses HTTPS and the website address matches the domain in the original link exactly. Read the terms on the payment page and accept only if authorised to act for the business. If the address, amounts or terms differ, stop and contact Stob. Enter card details only on the checkout page.
 4. Ask **“Use Stob to check my payment status.”** If Stob cannot verify payment, contact Stob before trying again.
 
 If your app cannot show a confirmation form and you used the terminal installer, follow the [private terminal billing instructions](./SETUP.md#optional-billing). For extension-only installations without forms, contact Stob. Run billing commands yourself. These tools cannot submit card details, buy domains or launch campaigns.
+
+## Check or cancel your subscription
+
+In a private conversation ask **“Use Stob to check my subscription.”** This only reads your status. Review the exact UTC date and time of the next renewal, the monthly price and how long your payment covers. If the feature is unavailable or access has expired, contact Stob billing support promptly to cancel or withdraw permission for future automatic charges. You can contact support without updating your installation.
+
+**For new business subscriptions with the five-day terms**, cancel at least five days (120 hours) before renewal to keep access through the current paid period without another payment. Set a reminder ahead of the deadline. Existing agreements retain their original terms. Installing an update never changes your agreement.
+
+When you’re ready, ask **“Use Stob to review cancellation.”** In apps with interactive forms you can complete cancellation within that conversation. Type your choice only in the private form. Check the exact dates and amounts. Decline or leave the form without submitting to keep billing unchanged.
+
+| Your choice | What happens |
+| --- | --- |
+| `END` when shown | Cancel at the end of the current paid period with no further automatic payment. |
+| `WITHDRAW` | Withdraw permission for future automatic charges immediately, even after the deadline. Access continues through the paid period. Stob reviews any remaining agreement separately. |
+| `FINAL` after the deadline | Review one final monthly renewal at the displayed price, US$319 or US$399. The second form asks you to type the payment confirmation matching that exact amount. Decline to leave the subscription unchanged. If paid, access continues for that final month. There is no later renewal. |
+
+Cancellation carries no extra fee. A cancellation request makes no immediate charge. You can withdraw permission for a previously approved final renewal before it is collected. Open the cancellation review again and confirm withdrawal.
+
+Check the returned status and end date. **Pending** means Stob is still checking the request. If the result is unclear, check your subscription or contact Stob before trying again. Closing the app, removing Stob or letting an invitation expire does not cancel a subscription.
+
+If your app cannot show the form, follow the [private terminal instructions](./SETUP.md#check-or-cancel-in-terminal) or contact Stob billing support.
 
 ## Privacy and support
 
@@ -148,7 +170,7 @@ When you use the tools, your details and confirmed answers go to `api.stob.ai` o
 
 ## Source and checks
 
-The [terminal installer](./bin/stob-claude.cjs) and the extension run the same [local MCP process](./extension/server/index.js). It uses stdio and calls seven authenticated API operations. The extension includes only the server and [manifest](./extension/manifest.json). The command downloads this repository from GitHub.
+The [terminal installer](./bin/stob-claude.cjs) and the extension run the same [local MCP process](./extension/server/index.js). It uses stdio and supports nine authenticated API operations where enabled. The extension includes only the server and [manifest](./extension/manifest.json). The command downloads this repository from GitHub.
 
 Developers can run the checks using Node.js 22 or later and Python 3.11 or later on macOS or Linux. Customers can skip this step.
 
@@ -159,4 +181,4 @@ python3 -B test-update.py
 python3 build.py
 ```
 
-The renewal and update tests read the original 1.1.2, 1.2.0 and 1.3.0 files from local Git history. Use a full clone for those tests.
+The renewal and update tests read the original 1.1.2, 1.2.0 and both 1.3.0 releases from local Git history. Use a full clone for those tests.

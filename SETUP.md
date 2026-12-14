@@ -60,9 +60,34 @@ To review the subscription and request a private checkout link, run this separat
 node ~/.stob-claude/bin/stob-claude.cjs billing checkout
 ```
 
-Read each confirmation before typing `YES`. Press Return to cancel. Keep the link private. Before entering payment details, check that the page uses HTTPS, its domain matches the link from your terminal exactly and the amounts match your quote. If anything differs, close the page and contact Stob.
+Read each confirmation before typing `YES`. A checkout confirmation covers the first and recurring charges and any five-day cancellation deadline shown for a new business. Confirm only if you agree to all the displayed terms. Press Return to cancel. Keep the link private. Before entering payment details, check that the page uses HTTPS, its domain matches the link from your terminal exactly and the amounts match your quote. If anything differs, close the page and contact Stob.
 
 After checkout, ask **“Use Stob to check my payment status.”** If payment remains unverified, contact Stob before trying again. These tools cannot start a campaign.
+
+## Check or cancel in Terminal
+
+Use the same private terminal and operating system account that runs Stob. Version 1.5.0 includes the commands below. Run them yourself. An agent should never type your consent. If your installation or account cannot use these commands, contact Stob billing support promptly. You can request cancellation or withdraw future payment permission directly through support.
+
+Check the monthly price, renewal and paid-through dates without changing billing.
+
+```sh
+node ~/.stob-claude/bin/stob-claude.cjs billing subscription
+```
+
+For new businesses whose quote includes five-day notice, the deadline is 120 hours before automatic renewal, measured in UTC. Check the exact date and time and set a reminder in advance. Existing agreements keep their original terms.
+
+Open a private cancellation review.
+
+```sh
+node ~/.stob-claude/bin/stob-claude.cjs billing cancel
+```
+
+- Type `END` when offered to keep access through your paid period and end without another payment.
+- Type `WITHDRAW` to stop future automatic charges now, even after the deadline. Access ends at the paid-through date and Stob reviews any remaining agreement separately.
+- After the deadline, type `FINAL` only if you wish to review one final renewal of US$319 or US$399 according to the plan shown. Confirm the price, renewal date and end date. Enter the exact payment confirmation shown at the second prompt to authorise that amount. A generic `YES` cannot authorise a final payment. With payment, you receive one more month of access. There is no later renewal.
+- If one final payment has already been scheduled, the review offers to withdraw future payment permission before collection. Confirm with `YES` to withdraw.
+
+Press Return without typing to leave the review unchanged. Cancellation carries no extra fee or immediate charge. Read the result and check your end date. If you see **pending** or an unclear result, check your subscription or contact Stob before retrying. Removing Stob or replacing access does not cancel billing.
 
 ## Replacing access
 
@@ -78,7 +103,7 @@ Restart the connected apps or have the Gateway owner restart the Stob connection
 
 ## Update troubleshooting
 
-To [update a 1.1.2 or 1.2.0 terminal installation](./README.md#update-a-terminal-installation), use the same machine and operating system account as before. For OpenClaw this means the Gateway host. Finish any active Stob requests, then run this in Terminal.
+To [update a 1.1.2, 1.2.0 or 1.3.0 terminal installation](./README.md#update-a-terminal-installation), use the same machine and operating system account as before. For OpenClaw this means the Gateway host. Finish any active Stob requests, then run this in Terminal.
 
 ```sh
 npx github:StobCommunity/stob-claude update
@@ -91,7 +116,7 @@ If the version is unsupported, the files have changed or the updater reports a r
 ## Privacy and troubleshooting
 
 - Registration adds a local MCP server named `stob` with absolute paths to Node and the installed launcher. The installer leaves an existing `stob` entry alone. If you already see it, check that the paths belong to your installation before using it.
-- All terminal installs for one operating system user share the same business. To connect a second supported agent on that account, use the same release and invitation. Update version 1.1.2 or 1.2.0 before adding another agent.
+- All terminal installs for one operating system user share the same business. To connect a second supported agent on that account, use the same release and invitation. Update older releases before adding another agent.
 - The local launcher keeps the invitation in a plaintext file at `~/.stob-claude/invitation` with owner-only permissions. Programs running as that user can read it. Use a dedicated operating system account for each business.
 - If a status check fails, ask Stob to verify your invitation. Never share the invitation or a payment link for troubleshooting.
 

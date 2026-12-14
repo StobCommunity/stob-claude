@@ -17,6 +17,8 @@ const invalid = 'expired_test_invitation_'.padEnd(64, 'w');
 const fakeKey = 'sk_' + 'test_' + 'never_display_'.repeat(3);
 const fakeLink = 'https://checkout.stripe.com/c/pay/cs_test_ForOfflineChecksOnly';
 const crmLink = 'https://api.stob.ai/connect/start?ticket=' + 'w'.repeat(43);
+const approvalKey = 'ea'.repeat(32);
+const secondKey = 'bc'.repeat(32);
 const poison = 'This hostile body contains ' + fakeKey;
 const basic = {'business.name':'Fictional AV', linkedin:false, new_domains:0};
 const sensitive = [token, invalid, fakeKey, fakeLink, 'untrusted-body-marker'];
@@ -96,6 +98,42 @@ function mockTransport(scenario){
         ...status(0,false),setup:{[scenario.slice(15)]:'untrusted-body-marker'}
       });
       if(scenario==='oversize')return send(200,{...status(0,false),business:'v'.repeat(800*1024)});
+      if(['/v1/subscription','/v1/cancel-subscription'].includes(options.path)){
+        const day=86400;
+        const due=Date.UTC(2032,5,12,8,30)/1000;
+        const late=scenario.startsWith('late')||scenario==='scheduledFinal';
+        const notice_days=scenario==='legacy'?0:5;
+        const v={status:scenario==='scheduledFinal'?'scheduled':'active',live:true,monthly_cents:39900,
+          paid_until:due,renewal_at:due,deadline:due-notice_days*day,notice_days,
+          final_cents:late?39900:0,ends_at:due+(late?30:0)*day,confirmation:approvalKey};
+        if(options.path==='/v1/subscription'){
+          if(scenario==='noKey')v.confirmation='';
+          if(scenario==='wrongTypeKey')v.confirmation=poison;
+          if(scenario==='keyInLabel')v.terms=approvalKey;
+          if(scenario==='badDeadline')v.deadline-=day;
+          if(scenario==='latePrice')v.final_cents=31900;
+          if(scenario==='lateLong')v.ends_at+=day*30;
+          if(scenario==='noPrice')v.monthly_cents=0;
+          if(scenario==='unexpectedEnd')v.ends_at+=day;
+          if(scenario==='badRenewal')v.renewal_at+=day;
+          if(scenario==='extraDetail')v.email='untrusted-body-marker';
+          if(scenario==='notActive')v.status='ended';
+          if(['none','ended','scheduled','pending','unavailable'].includes(scenario))
+            Object.assign(v,{status:scenario,confirmation:'',renewal_at:0,deadline:0,
+              paid_until:scenario==='none'?0:due,monthly_cents:scenario==='none'?0:39900,
+              ends_at:['ended','scheduled'].includes(scenario)?due:0,notice_days:5});
+          return send(200,v);
+        }
+        if (body.confirmation!==approvalKey || !['end','withdraw','accept_final'].includes(body.choice)) return denied();
+        if (scenario==='staleCancellation') return send(409,{error:poison});
+        if (scenario==='pendingCancellation') return send(200,{...v,status:'pending',renewal_at:0,deadline:0,ends_at:0,confirmation:''});
+        if (scenario==='lateMismatch') return send(200,{...v,status:'scheduled',confirmation:secondKey});
+        if (scenario==='cancelMode')v.live=false;
+        if (scenario==='cancelPrice')v.monthly_cents=31900;
+        if (scenario==='cancelDate')v.paid_until+=day;
+        if (body.choice==='accept_final') return send(200,{...v,status:'scheduled',confirmation:secondKey});
+        return send(200,{...v,status:'scheduled',ends_at:v.paid_until,renewal_at:0,deadline:0,final_cents:0,confirmation:''});
+      }
       if(options.path==='/v1/status'){
         const current=status(revision,selected);
         if(scenario==='crmLeak')current.business=crmLink;
@@ -158,6 +196,7 @@ function mockTransport(scenario){
         q.live=live;
         q.expires_at=18000000000;
         if(scenario==='expired')q.expires_at=1;
+        if(scenario==='newTerms')q.terms='Monthly. Cancel at least 120 hours before the renewal.';
         if(scenario==='wrongPrice'){q.initial_cents++;q.monthly_cents++;}
         if(scenario==='badTerms')q.terms='x\nApprove everything';
         if(scenario==='modeSwitch'&&approved)q.live=true;
@@ -215,12 +254,14 @@ if(process.argv[2]==='--offline-child'){
         let line=await iterator.next();
         assert.ok(!line.done,'Server closed before replying');
         let res=JSON.parse(line.value);
-        if(res.method==='elicitation/create'){
+        while(res.method==='elicitation/create'){
           assert.ok(decision);
           forms.push(res.params);
           const key=res.params.requestedSchema.required[0];
+          const current=Array.isArray(decision)?decision[forms.length-1]:decision;
+          const content=typeof current==='object'?current:{[key]:current==='typed'?'true':current==='yes'};
           const reply={jsonrpc:'2.0',id:res.id,result:{
-            action:decision==='no'?'decline':'accept',content:{[key]:decision==='typed'?'true':decision==='yes'}
+            action:current==='no'?'decline':'accept',content
           }};
           if(decision==='wrongId'){
             child.stdin.write(JSON.stringify({...reply,id:'wrong',result:{action:'accept',content:{[key]:true}}})+'\n');
@@ -248,12 +289,12 @@ if(process.argv[2]==='--offline-child'){
       assert.equal(code,0);
       assert.equal(stdout.trim().split('\n').length,1+messages.length+forms.length+Number(scenario==='preInit'),'Stray stdout or notification response');
       const audit=transport.trim().split('\n').filter(Boolean).map(l=>JSON.parse(l));
-      for(const item of audit)assert.ok(item.ok && /^\/v1\/(status|onboard|quote|checkout|approve-domains|crm-status|connect-crm)$/.test(item.path),'Unexpected outbound request');
+      for(const item of audit)assert.ok(item.ok && /^\/v1\/(status|onboard|quote|checkout|approve-domains|crm-status|connect-crm|subscription|cancel-subscription)$/.test(item.path),'Unexpected outbound request');
       return {answers,audit,forms};
     }finally{
       clearTimeout(watchdog);
       if(child.exitCode===null && child.signalCode===null)child.kill('SIGKILL');
-      for(const s of sensitive)assert.ok(!(stdout+stderr).includes(s),'Private value or raw error exposed');
+      for(const s of [...sensitive,approvalKey,secondKey])assert.ok(!(stdout+stderr).includes(s),'Private value or raw error exposed');
     }
   }
   function success(packet){
@@ -299,11 +340,13 @@ if(process.argv[2]==='--offline-child'){
     for(const response of answers)assert.equal(response.error.code,-32602);
     assert.deepEqual(audit,[]);
   });
-  test('initialize and discovery are offline and expose exactly seven tools',async()=>{
+  test('initialize and discovery are offline and expose exactly nine tools',async()=>{
     const {answers,audit}=await run([rpc('tools/list',{},1),rpc('ping',{},1)]);
     assert.equal(audit.length,0);
     const tools=answers[0].result.tools;
-    assert.deepEqual(tools.map(t=>t.name).sort(),['approve_domains','checkout','connect_crm','crm_status','onboard','quote','status']);
+    assert.deepEqual(tools.map(t=>t.name).sort(),['approve_domains','cancel_subscription','checkout','connect_crm','crm_status','onboard','quote','status','subscription']);
+    assert.equal(tools.find(t=>t.name==='subscription').annotations.readOnlyHint,true);
+    assert.equal(tools.find(t=>t.name==='cancel_subscription').annotations.destructiveHint,true);
     assert.equal(tools.find(t=>t.name==='crm_status').annotations.readOnlyHint,true);
     assert.equal(tools.find(t=>t.name==='connect_crm').annotations.readOnlyHint,false);
     for(const tool of tools)assert.ok(!/invitation|access_token|api_key/.test(JSON.stringify(tool.inputSchema)));
@@ -517,4 +560,126 @@ if(process.argv[2]==='--offline-child'){
       failure(answers[1]);
     });
   }
+
+  const cancel=()=>call('cancel_subscription');
+  const sub=()=>call('subscription');
+  const end={choice:'END'},withdraw={choice:'WITHDRAW'},final={choice:'FINAL'};
+  const pathChange='/v1/cancel-subscription';
+  test('new checkout requires separate notice and recurring consent, existing terms retained',async()=>{
+    for(const decision of ['yes',{accept_quote:false,accept_notice:true},{accept_quote:true,accept_notice:'true'},
+        {accept_quote:true,accept_notice:true,extra:true},{accept_quote:true,accept_notice:true}]){
+      const {forms,audit,answers}=await run([onboard(),approval()],'newTerms',token,decision);
+      assert.deepEqual(forms[0].requestedSchema.required,['accept_quote','accept_notice']);
+      assert.match(forms[0].message,/5 days \(120 hours\)/);
+      assert.match(forms[0].message,/reminder/);
+      assert.match(forms[0].message,/one final monthly renewal of US\$319\.00/);
+      assert.match(forms[0].message,/withdraw permission/);
+      if (decision.accept_quote===true&&decision.accept_notice===true&&!decision.extra){
+        success(answers[1]);assert.equal(audit[2].path,'/v1/checkout');
+        assert.deepEqual(audit[2].body,{quote_id:'d'.repeat(64)});
+      } else {failure(answers[1]);assert.equal(audit.length,2);}
+    }
+    const {forms}=await run([onboard(),approval()],'ok',token,'yes');
+    assert.deepEqual(forms[0].requestedSchema.required,['accept_quote']);
+    assert.doesNotMatch(forms[0].message,/120 hours/);
+  });
+  test('subscription returns UTC dates without confirmation and no application mutation',async()=>{
+    const {forms,audit,answers}=await run([sub()]);
+    const v=success(answers[0]);
+    assert.equal(v.status,'active');assert.equal(v.confirmation,undefined);
+    assert.match(v.message,/2032-06-12 08:30:00 UTC/);
+    assert.match(v.message,/2032-06-07 08:30:00 UTC/);
+    assert.doesNotMatch(v.message,/10 days/);
+    assert.match(v.message,/US\$399\.00/);assert.match(v.message,/LIVE/);
+    assert.deepEqual(forms,[]);assert.deepEqual(audit,[{ok:true,path:'/v1/subscription',body:{}}]);
+  });
+  test('existing agreement uses its own renewal date and no new notice terms',async()=>{
+    const {answers,forms,audit}=await run([sub(),cancel()],'legacy',token,end);
+    assert.equal(success(answers[0]).notice_days,0);
+    assert.doesNotMatch(forms[0].message,/120 hours|Reminder date/);
+    assert.equal(audit.at(-1).body.choice,'end');
+  });
+  test('no model argument, silent consent or missing host support can cancel',async()=>{
+    const {answers,audit}=await run([cancel(),call('subscription',{customer_id:'another'})]);
+    answers.forEach(failure);assert.deepEqual(audit,[]);
+    const r=await run([call('cancel_subscription',{choice:'withdraw'}),
+      call('cancel_subscription',{confirmation:approvalKey}),call('cancel_subscription',{approved:true})],'late',token,withdraw);
+    r.answers.forEach(failure);assert.deepEqual(r.audit,[]);
+  });
+  test('unsupported cancellation host suggests private fallback and never starts a write',async()=>{
+    const {answers,audit,forms}=await run([cancel()]);
+    failure(answers[0]);assert.deepEqual(forms,[]);assert.deepEqual(audit,[]);
+    assert.ok(answers[0].result.content[0].text.includes('node ~/.stob-claude/bin/stob-claude.cjs billing cancel'));
+  });
+  test('timely cancellation or withdrawal is a single explicit action',async()=>{
+    for(const choice of [end,withdraw]){
+      const {forms,audit,answers}=await run([cancel()],'ok',token,choice);
+      assert.equal(forms.length,1);assert.match(forms[0].message,/no further automatic payment/);
+      assert.deepEqual(audit.map(x=>x.path),['/v1/subscription',pathChange]);
+      assert.deepEqual(audit[1].body,{confirmation:approvalKey,choice:choice.choice.toLowerCase()});
+      assert.equal(success(answers[0]).status,'scheduled');
+      assert.equal(success(answers[0]).ends_at,success(answers[0]).paid_until);
+    }
+  });
+  test('late customers can withdraw immediately at no additional automatic charge',async()=>{
+    const {forms,audit,answers}=await run([cancel()],'late',token,withdraw);
+    assert.equal(forms.length,1);assert.match(forms[0].message,/If you withdraw payment permission now, future automatic payments stop/i);
+    assert.match(forms[0].message,/Final renewal US\$399\.00/);
+    assert.equal(audit[1].body.choice,'withdraw');
+    const result=success(answers[0]);assert.equal(result.status,'scheduled');
+    assert.match(result.message,/No further automatic payment/);
+    assert.equal(result.ends_at,result.paid_until);assert.equal(result.final_cents,0);
+  });
+  test('one final renewal requires two specific human approvals',async()=>{
+    const {forms,audit,answers}=await run([cancel()],'late',token,[final,{authorize_final:'PAY 399'}]);
+    assert.equal(forms.length,2);
+    assert.equal(forms[1].requestedSchema.properties.authorize_final.type,'string');
+    assert.match(forms[1].requestedSchema.properties.authorize_final.title,/PAY 399/);
+    assert.match(forms[1].message,/2032-06-12 08:30:00 UTC/);
+    assert.match(forms[1].message,/2032-07-12 08:30:00 UTC/);
+    assert.match(forms[1].message,/US\$399\.00/);
+    assert.deepEqual(audit[1].body,{confirmation:approvalKey,choice:'accept_final'});
+    const result=success(answers[0]);assert.equal(result.status,'scheduled');
+    assert.equal(result.final_cents,39900);
+    assert.equal(result.confirmation,undefined);
+  });
+  test('a scheduled final payment can be withdrawn with a fresh review',async()=>{
+    const {forms,audit,answers}=await run([cancel()],'scheduledFinal',token,{withdraw:true});
+    assert.equal(forms.length,1);assert.equal(forms[0].requestedSchema.required[0],'withdraw');
+    assert.equal(audit[1].body.choice,'withdraw');assert.equal(success(answers[0]).final_cents,0);
+  });
+  test('declining or invalid choices cause no cancellation or charge',async()=>{
+    for (const [scenario,answer] of [['late','yes'],['late','no'],['late',end],['late',{...withdraw,foo:true}],
+        ['late',[final,'no']],['late',[final,{authorize_final:true}]],['late',[final,{authorize_final:'YES'}]],
+        ['late',[final,{authorize_final:'PAY 319'}]],['late',[final,{authorize_final:'true'}]],['late',[final,{authorize_final:false}]],
+        ['ok',final],['scheduledFinal',{withdraw:false}],['scheduledFinal',final]]){
+      const {audit,answers}=await run([cancel()],scenario,token,answer);
+      failure(answers[0]);assert.deepEqual(audit.map(x=>x.path),['/v1/subscription']);
+    }
+  });
+  test('unavailable, pending, scheduled and ended subscriptions have no write',async()=>{
+    for(const state of ['none','scheduled','ended','pending','unavailable']){
+      const {forms,audit,answers}=await run([cancel()],state,token,end);
+      assert.equal(success(answers[0]).status,state);assert.equal(audit.length,1);
+      assert.equal(forms.length,0);
+    }
+  });
+  test('pending cancellation never claims confirmation',async()=>{
+    const {audit,answers}=await run([cancel()],'pendingCancellation',token,end);
+    assert.equal(audit.length,2);assert.equal(success(answers[0]).status,'pending');
+    assert.match(success(answers[0]).message,/not yet confirmed/);
+  });
+  test('unknown cancellation result never retries or claims success',async()=>{
+    for(const scenario of ['staleCancellation','cancelDate','cancelPrice','cancelMode','lateMismatch']){
+      const {audit,answers}=await run([cancel()],scenario,token,withdraw);
+      assert.equal(audit.length,2);failure(answers[0]);
+    }
+  });
+  test('reject inconsistent subscription data before approval',async()=>{
+    for(const scenario of ['noKey','wrongTypeKey','keyInLabel','badDeadline','latePrice','lateLong','noPrice',
+        'unexpectedEnd','badRenewal','extraDetail','notActive']){
+      const {forms,audit,answers}=await run([cancel()],scenario,token,withdraw);
+      failure(answers[0]);assert.equal(forms.length,0);assert.equal(audit.length,1);
+    }
+  });
 }
