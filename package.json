@@ -1,8 +1,8 @@
 {
   "name": "stob-claude",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "private": true,
-  "description": "Stob.AI onboarding, quotes and Stripe link requests for Claude, Codex and OpenClaw",
+  "description": "Plan outreach, review subscription pricing and request a private checkout link with Stob.AI in Claude, Codex or OpenClaw",
   "type": "commonjs",
   "engines": { "node": ">=20" },
   "bin": { "stob-claude": "bin/stob-claude.cjs" },

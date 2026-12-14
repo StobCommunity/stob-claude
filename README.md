@@ -1,12 +1,18 @@
 # Stob.AI for Claude, Codex and OpenClaw
 
-Set up one business, choose your outreach channels and review a personalised quote. Billing is optional and depends on your workspace. Wait for Stob.AI to confirm your invitation before installing.
+**Have your private Stob invitation ready.** Choose your app below, install Stob and [start a private chat](#start-onboarding). Already connected? Ask **“Use Stob to resume my onboarding.”** If you installed version 1.1.2 from Terminal, [update it here](#update-a-terminal-installation).
+
+Start with the name your customers know you by. Think of one ideal customer, the problem you solve for them and who should handle replies. You can fill in the rest one question at a time.
+
+You’ll review your outreach plan first, then your subscription price. You can stop at the quote. Setup sends no messages and starts no campaigns.
 
 **[Download the Claude Desktop extension](https://github.com/StobCommunity/stob-claude/raw/refs/heads/main/Stob-AI.mcpb)** · [Verify the extension](./SHA256SUMS)
 
 ## Install with one command
 
-Choose **one** installation method. The terminal options use Node.js 20 or later, npm with npx, and Git. Run the command in your own Terminal. If npm asks you to confirm the download, check that the repository is **StobCommunity/stob-claude** before continuing.
+Choose **one** method. [Claude Desktop can also use the extension without Terminal](#claude-desktop-without-terminal).
+
+For the commands below, use Node.js 20 or later, npm with npx, and Git. Run the command for your app in Terminal. If npm asks you to confirm the download, check that the repository is **StobCommunity/stob-claude**. Paste your invitation only at **Stob invitation (hidden)** and press Return. Nothing appears while you type.
 
 ### Claude Desktop on Mac
 
@@ -16,7 +22,7 @@ Open Claude Desktop at least once, then quit it with Command-Q. Run this in Term
 npx github:StobCommunity/stob-claude install
 ```
 
-Paste your private Stob invitation at the hidden prompt and press Return. The invitation stays invisible while you type. Reopen Claude Desktop.
+Reopen Claude Desktop.
 
 ### Claude Code on Mac or Linux
 
@@ -26,7 +32,7 @@ With the `claude` command available, run this in Terminal.
 npx github:StobCommunity/stob-claude install --code
 ```
 
-Enter your invitation at the hidden prompt and start a new Claude Code session. Use `/mcp` to check that `stob` is connected.
+Start a new Claude Code session. Use `/mcp` to check that `stob` is connected.
 
 ### Codex CLI on Mac or Linux
 
@@ -36,6 +42,8 @@ Run this command on the computer where you use Codex.
 npx github:StobCommunity/stob-claude install --codex
 ```
 
+Start a new Codex session. Type `/mcp` and look for `stob`.
+
 ### OpenClaw
 
 Run this from a private Gateway dedicated to your business, as the Gateway user. Other authorised agents on that Gateway may also use the tools.
@@ -44,7 +52,7 @@ Run this from a private Gateway dedicated to your business, as the Gateway user.
 npx github:StobCommunity/stob-claude install --openclaw
 ```
 
-See the [Codex and OpenClaw instructions](./SETUP.md) to check the connection and supported settings.
+Run `openclaw mcp doctor stob` and open a new private conversation. See the [Codex and OpenClaw instructions](./SETUP.md) for supported settings.
 
 ### Claude Desktop without Terminal
 
@@ -54,39 +62,59 @@ See the [Codex and OpenClaw instructions](./SETUP.md) to check the connection an
 4. Enter the invitation in **Private Stob invitation**. Save and enable the extension.
 5. Open a private Claude chat and paste the message below. You can also find it in the extension description.
 
+## Update a terminal installation
+
+If you used a terminal command to install Stob **1.1.2**, finish any open Stob requests. On the same computer, under the same account, run this once for all your connected apps.
+
+```sh
+npx github:StobCommunity/stob-claude update
+```
+
+The updater keeps your saved invitation in place and leaves your app settings alone. It never asks you to paste your invitation. Restart your app or open a new agent session, then ask **“Use Stob to resume my onboarding.”**
+
+This command only upgrades an unmodified 1.1.2 terminal installation to 1.2.0. It leaves a matching 1.2.0 installation alone. If you used the Claude Desktop extension file, download the latest extension instead. If the update stops, see [update troubleshooting](./SETUP.md#update-troubleshooting).
+
 ## Start onboarding
 
-After a successful installation, Terminal shows the message below. Copy it into a new private chat with your agent. Keep your invitation out of chat.
+Copy this message into a private chat with your agent. Keep your invitation out of chat.
 
 > Use Stob to onboard my business. Ask me one question at a time, configure my outreach strategy and show me my subscription price before requesting payment.
 
-If your app lists MCP prompts, you can select `start_onboarding` to get the same message.
+The installer also prints this message. If your app lists MCP prompts, select `start_onboarding` to get it there.
 
-Come back later and say **“Use Stob to resume my onboarding.”** The same invitation connects you to the same business.
+**Need to pause?** Ask Stob to save your confirmed answers. Come back with the same invitation and say **“Use Stob to resume my onboarding.”** Stob checks what’s saved so you can continue with the next unanswered question. There’s no need to reinstall.
 
-## What to expect
+## Review your plan and price
 
-- Email only costs **US$319 per month**. LinkedIn steps are excluded.
-- Email plus one LinkedIn sender costs **US$399 per month**.
-- If you request new domains, Stob.AI confirms availability and pricing before the quote is ready. Review the one-time costs separately.
+1. **Choose who to reach.** Describe the companies and roles you want, who to exclude and what should trigger an introduction. For example, a venue announcing a conference might be a reason to contact its events director.
+2. **Check your strategy.** Review which offer to lead with, who sends the message, when to follow up and who receives replies. Correct any details before asking for your quote.
+3. **Review your quote.** Check the first payment and the monthly renewal separately. If you request new domains, Stob.AI checks availability and pricing before your quote is ready.
+
+| Plan | Monthly price |
+| --- | ---: |
+| Email only, with LinkedIn steps turned off | US$319 |
+| Email and one LinkedIn sender | US$399 |
+
+New domains add a one-time cost to your first payment only if you approve their names and prices.
 
 ## Optional billing
 
-You can stop at the quote. **TEST** means no real payment. If you see **LIVE**, completing checkout on Stripe starts a real monthly subscription. Check your business name, plan, first payment, recurring total and terms before continuing.
+Checkout is available only for enabled businesses. **TEST** makes no real charge. **Completing LIVE checkout starts a monthly subscription that renews automatically.** Check your business name, plan, first payment, renewal price and terms before continuing.
 
 1. If you requested domains, ask **“Use Stob to review my domain prices for approval.”** Confirm the exact names and one-time costs in the form. This records your approval only.
-2. When you're ready, ask **“Use Stob to review this quote and request a private Stripe Checkout link.”** Confirm the quote in a separate form. A link alone makes no charge.
-3. Open the private link and check that the address starts with `https://checkout.stripe.com/`. Review the amount and complete payment there. Ask **“Use Stob to check my payment status.”** Wait for verification before proceeding. Contact Stob if your payment is uncertain.
+2. When you're ready, ask **“Use Stob to review this quote and request a private checkout link.”** Confirm the quote in a separate form. Requesting the link makes no charge.
+3. Open only the link returned in your private Stob conversation or terminal. Check that the address uses HTTPS and the website address matches the domain in the original link exactly. If the address or amounts differ, stop and contact Stob. Enter card details only on the checkout page.
+4. Ask **“Use Stob to check my payment status.”** If Stob cannot verify payment, contact Stob before trying again.
 
-If your host cannot show a confirmation form and you used the terminal installer, follow the [private terminal billing instructions](./SETUP.md#optional-billing). For extension-only installations without forms, contact Stob. Your agent should never run a billing command for you. None of these five tools can submit card details, buy domains or launch campaigns.
+If your app cannot show a confirmation form and you used the terminal installer, follow the [private terminal billing instructions](./SETUP.md#optional-billing). For extension-only installations without forms, contact Stob. Run billing commands yourself. These tools cannot submit card details, buy domains or launch campaigns.
 
 ## Privacy and support
 
-Enter your invitation only in the extension settings or the hidden installer prompt. Never paste it into Claude chat, a command, a support ticket or a GitHub issue. Request a replacement from Stob.AI if you share it by accident.
+Enter your invitation only in the extension settings or the hidden installer prompt. Never paste it into chat, a command, a support ticket or a GitHub issue. Request a replacement from Stob.AI if you share it by accident.
 
 The terminal installer stores the invitation in a plaintext file accessible to your operating system account at `~/.stob-claude/invitation`. Software running under the same account may read it. Use a separate operating system account for each business. The desktop installer preserves existing server entries and backs up a pre-existing configuration before changing it. Claude Code registration uses your user scope. Installation does not check your invitation with Stob.
 
-When you use the tools, your details and confirmed answers go to `api.stob.ai` over HTTPS. Your agent receives your progress and quote. A checkout link requested through your agent appears in that conversation. Use a private conversation and keep links out of shared messages and support tickets. Enter card details only on Stripe. Keep passwords, contact lists and third-party API keys out of the interview. If access fails, ask Stob.AI to check your invitation. Managed accounts may require administrator approval.
+When you use the tools, your details and confirmed answers go to `api.stob.ai` over HTTPS. Your agent receives your progress and quote. A checkout link requested through your agent appears in that conversation. Keep it out of shared messages and support tickets. Keep passwords, contact lists, card details and API keys out of the interview. If access fails, ask Stob.AI to check your invitation. Managed accounts may require administrator approval.
 
 [Claude Desktop extension instructions](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop) · [Claude Code MCP instructions](https://code.claude.com/docs/en/mcp)
 
@@ -99,5 +127,8 @@ Developers can run the checks using Node.js 22 or later and Python 3.11 or later
 ```sh
 node --test test-extension.cjs
 python3 -B test-installer.py
+python3 -B test-update.py
 python3 build.py
 ```
+
+The update tests read the original 1.1.2 files from local Git history. Use a full clone for those tests.

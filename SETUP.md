@@ -1,6 +1,8 @@
 # Stob.AI for Codex and OpenClaw
 
-You need a private Stob invitation for one business. Use Terminal on macOS or Linux with Node.js 20 or later, npm, npx and Git. Use a Node.js version supported by your agent as well. Choose the command for your agent below. The GitHub repository name includes `claude` because all clients share the same installer.
+**Already connected?** Open a private chat and say **“Use Stob to resume my onboarding.”** Stob checks your saved answers and continues with the next question. You can use the same invitation without reinstalling.
+
+**First time?** Have your private Stob invitation ready, then choose the command for your app. Use Terminal on macOS or Linux with Node.js 20 or later, npm, npx and Git. Check that your agent supports your version of Node.js. The GitHub repository name includes `claude` because all three apps share the same installer.
 
 If npm asks for permission to download the code, check that it names `StobCommunity/stob-claude`. Enter the invitation only when the installer displays **Stob invitation (hidden)**. Press Return. Keep it out of chat, shell commands, configuration files and tickets.
 
@@ -32,30 +34,46 @@ Once installation succeeds, copy the message shown in Terminal into a new privat
 
 > Use Stob to onboard my business. Ask me one question at a time, configure my outreach strategy and show me my subscription price before requesting payment.
 
-The first successful status check confirms access to the business. Installation checks the local setup only. For new domains, wait for Stob to confirm availability and prices.
+Stob checks your invitation on first use. Start with your business name. Have one example of an ideal customer in mind. You’ll discuss what you sell, who should receive messages, who to exclude and who handles replies. Leave contact lists and passwords out of chat.
+
+Review the plan before requesting a quote. Check the channel choice, sender, timing and follow-up. Email only costs US$319 per month. Email with one LinkedIn sender costs US$399 per month. If you request new domains, wait for Stob to confirm availability and one-time prices. You can stop at the quote. Setup never sends messages or places orders.
 
 ## Optional billing
 
-For a business with checkout enabled, review the quote, any new domains and whether the quote is a test. If your agent cannot open the confirmation form, use your own private terminal.
+If checkout is enabled and your agent cannot display confirmation forms, run the commands below yourself in a private terminal. Check the business name, plan, first payment and renewal terms. **TEST** makes no real charge. **Completing LIVE checkout starts a monthly subscription that renews automatically.**
 
-Only if you requested new domains and agree to their names and prices, run this command to review them.
+If you requested new domains, review each name and one-time price. Approving them records your decision without placing an order. Skip this command if you only use existing domains.
 
 ```sh
 node ~/.stob-claude/bin/stob-claude.cjs billing approve-domains
 ```
 
-To review the subscription and request a private Stripe Checkout link, run this separately.
+To review the subscription and request a private checkout link, run this separately. Requesting a link makes no charge.
 
 ```sh
 node ~/.stob-claude/bin/stob-claude.cjs billing checkout
 ```
 
-Read each confirmation before typing `YES`. Press Return to cancel. Enter payment details only on Stripe. Keep the link private. The installer never places orders or starts campaigns.
+Read each confirmation before typing `YES`. Press Return to cancel. Keep the link private. Before entering payment details, check that the page uses HTTPS, its domain matches the link from your terminal exactly and the amounts match your quote. If anything differs, close the page and contact Stob.
+
+After checkout, ask **“Use Stob to check my payment status.”** If payment remains unverified, contact Stob before trying again. These tools cannot start a campaign.
+
+## Update troubleshooting
+
+To [update a 1.1.2 terminal installation](./README.md#update-a-terminal-installation), use the same machine and operating system account as before. For OpenClaw this means the Gateway host. Finish any active Stob requests, then run this in Terminal.
+
+```sh
+npx github:StobCommunity/stob-claude update
+```
+
+The command checks the installed files and permissions. It keeps your invitation on your computer and makes no changes to your app registrations. Open a new session after a successful update.
+
+If the version is unsupported, the files have changed or the updater reports a recovery folder, stop and contact Stob. Leave `~/.stob-claude` and `~/.stob-claude.update` in place. Share only the error message. Keep your invitation private.
 
 ## Privacy and troubleshooting
 
 - Registration adds a local MCP server named `stob` with absolute paths to Node and the installed launcher. The installer leaves an existing `stob` entry alone. If you already see it, check that the paths belong to your installation before using it.
-- All terminal installs for one operating system user share the same business. To connect a second supported agent on that account, use the same release and invitation. If an older release is installed, contact Stob before replacing it.
+- All terminal installs for one operating system user share the same business. To connect a second supported agent on that account, use the same release and invitation. Update version 1.1.2 before adding another agent.
 - The local launcher keeps the invitation in a plaintext file at `~/.stob-claude/invitation` with owner-only permissions. Programs running as that user can read it. Use a dedicated operating system account for each business.
 - If a status check fails, ask Stob to verify your invitation. Never share the invitation or a payment link for troubleshooting.
 

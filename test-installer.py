@@ -66,7 +66,8 @@ https.request=(options,cb)=>{
     const data={
       status:'onboarding',complete:false,revision:0,live:false,missing:[],blockers:[],
       business:'',linkedin:false,new_domains:0,next_action:'answer_questions',
-      quote_id:'',registry_pending:false,payment_verified:false,outreach:false,purchases:false,setup:null
+      quote_id:'',registry_pending:false,
+      guidance:{stage:'Your business',step:1,steps:6,remaining:1,message:'Continue from the saved answer.'},payment_verified:false,outreach:false,purchases:false,setup:null
     };
     let response=data;
     if (billing) {
@@ -75,7 +76,7 @@ https.request=(options,cb)=>{
                domains_approved:approved,domains:[{domain:'test.invalid',cents:1100}],
                terms:'Synthetic test',monthly_cents:31900,initial_cents:33000,setup_cents:1100,
                currency:'usd',expires_at:Math.floor(Date.now()/1000)+600,
-               inboxes:20,linkedin_senders:0,apollo_credit_target:4000};
+               inboxes:20,linkedin_senders:0,prospecting_credit_target:4000};
       if(action==='status')response={...data,revision:1,complete:true,quote_id,
                                     status:approved?'quoted':'approval_required'};
       else if(action==='checkout')response={quote_id,status:'open',live:false,

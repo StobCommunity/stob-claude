@@ -15,8 +15,8 @@ const wrapper = path.join(dir, 'bin/stob-claude.cjs');
 const tokenFile = path.join(dir, 'invitation');
 const packageDir = path.dirname(__dirname);
 const files = {
-  'extension/server/index.js': '6cc02119417fb45d633502f2076872ae8dcd760dc6ef6a189f6d34045138ef6e',
-  'extension/manifest.json': 'f42a84b436fa184314496f3a6a85214d3714deeef79fea349690b4c16f1539e0'
+  'extension/server/index.js': '78a5b818eb601dcb4bb65482684ba4b2bec8264146eb40d0822f7be9e78e4d73',
+  'extension/manifest.json': '27425ebf97131cceba69989ddb2d524aaa1add0473e7506e678d3fe0f3da1b14'
 };
 const subdirs = ['bin', 'extension', 'extension/server'];
 const usage = `Stob.AI onboarding · Node.js 20 or newer
@@ -24,14 +24,17 @@ const usage = `Stob.AI onboarding · Node.js 20 or newer
   stob-claude install --code      Claude Code for this user (requires the claude command)
   stob-claude install --codex     Local Codex CLI for this user (requires the codex command)
   stob-claude install --openclaw  OpenClaw on a private Gateway host (requires the openclaw command)
+  stob-claude update              Update an unmodified 1.1.2 terminal installation in place
   node ~/.stob-claude/bin/stob-claude.cjs billing approve-domains
   node ~/.stob-claude/bin/stob-claude.cjs billing checkout
   stob-claude --help
 
 Type the invitation only at the hidden terminal prompt. It stays in a private
 file under ~/.stob-claude. Setup does not contact Stob or verify service access.
-Start a fresh session after setup. Billing confirmations are separate.
-Only request a Stripe link if you intend to continue after quote review.`;
+Start a private chat after setup. You can pause and resume with the same invitation.
+Review the outreach plan, monthly price and any one-time costs before checkout.
+Completing LIVE checkout starts a monthly subscription. TEST makes no real charge.
+Setup does not send messages or start campaigns.`;
 
 class SetupError extends Error {}
 function check(ok, message = 'Unsafe file or directory. Check ownership and permissions.') {
@@ -218,15 +221,112 @@ function register(host) {
   };
 }
 
-async function install(option) {
-  const connect = !option ? desktop() : option === '--code' ? code : register(option.slice(2));
-  const current = info(dir);
+function sourceBundle() {
   const bundle = {'bin/stob-claude.cjs': fs.readFileSync(__filename),
                   'package.json': fs.readFileSync(path.join(packageDir,'package.json'))};
   for (const name of Object.keys(files)) {
     bundle[name] = fs.readFileSync(path.join(packageDir, name));
     verify(name, bundle[name]);
   }
+  return bundle;
+}
+
+// Exact public 1.1.2 bytes. The launcher changes last so its integrity checks
+// reject a mixed installation. Never move or stage the private invitation.
+const previous = {
+  "extension/server/index.js": "6cc02119417fb45d633502f2076872ae8dcd760dc6ef6a189f6d34045138ef6e",
+  "extension/manifest.json": "f42a84b436fa184314496f3a6a85214d3714deeef79fea349690b4c16f1539e0",
+  'package.json': '14feaede44ac5c0a8834dc8914e5a11542ed1a889ee18c13b763647784c0b17e',
+  'bin/stob-claude.cjs': '05803e74cac51229e6c5382e0e89aa9881d0df95d80f39fe4d130de50c6eef2b'
+};
+const updateDir = path.join(home,'.stob-claude.update');
+const digest = data => createHash('sha256').update(data).digest('hex');
+const updateError = 'Cannot update this installation. Use an unmodified 1.1.2 terminal installation or contact Stob.';
+const modeFor = name => name === 'bin/stob-claude.cjs' ? 0o700 : 0o600;
+function updateFile(file,name) {
+  check((info(file)?.mode & 0o7777) === modeFor(name), updateError);
+  return read(file,true);
+}
+function updateState(bundle) {
+  const names = Object.keys(previous);
+  const paths = [...subdirs,...names,'invitation'];
+  for (const sub of ['',...subdirs]) {
+    const base = path.join(dir,sub);
+    directory(base,true);
+    const expected = paths.filter(n => path.dirname(n) === (sub || '.')).map(n => path.basename(n));
+    check((info(base).mode & 0o7777) === 0o700 &&
+          JSON.stringify(fs.readdirSync(base).sort()) === JSON.stringify(expected.sort()),updateError);
+  }
+  const invitation = digest(valid(updateFile(tokenFile,'invitation').toString('utf8')));
+  const bytes = names.map(n => updateFile(path.join(dir,n),n));
+  const current = names.every((n,i) => bytes[i].equals(bundle[n]));
+  check(current || names.every((n,i) => digest(bytes[i]) === previous[n]),updateError);
+  return {current,invitation};
+}
+
+function update() {
+  const bundle = sourceBundle();
+  check(digest(bundle['package.json']) === '0ac9ebfa0c9e8e03d65592c087be5cff752cbca0fa2f3e7aebea2f7938d1ec0b' &&
+        JSON.parse(bundle['extension/manifest.json']).version === '1.2.0',updateError);
+  const initial = updateState(bundle);
+  const busy = 'Another update or recovery folder exists. Check with Stob before retrying.';
+  check(!info(updateDir),busy);
+  if (initial.current) return console.log('Stob.AI 1.2.0 is already installed.');
+  const plan = Object.keys(previous).map((name,i) => ({
+    name, target:path.join(dir,name), stage:path.join(updateDir,'new-'+i), backup:path.join(updateDir,'old-'+i)
+  }));
+  const moved = [];
+  let preserve = false;
+  fs.mkdirSync(updateDir,{mode:0o700}); // Exclusive lock outside the installation.
+  try {
+    for (const p of plan) {
+      writeNew(p.stage,bundle[p.name],modeFor(p.name));
+      check(updateFile(p.stage,p.name).equals(bundle[p.name]),updateError);
+    }
+    const before = updateState(bundle);
+    check(!before.current && before.invitation === initial.invitation,updateError);
+    for (const p of plan) {
+      fs.renameSync(p.target,p.backup);
+      moved.push(p);
+      check(digest(updateFile(p.backup,p.name)) === previous[p.name],updateError);
+      // Exclusive creation protects a file another program creates mid-update.
+      p.placed = info(p.stage);
+      fs.linkSync(p.stage,p.target);
+      fs.unlinkSync(p.stage);
+    }
+    const after = updateState(bundle);
+    check(after.current && after.invitation === initial.invitation,updateError);
+  } catch {
+    for (const p of moved.reverse()) {
+      try {
+        const file = info(p.target);
+        if (file) {
+          check(file.dev === p.placed?.dev && file.ino === p.placed?.ino);
+        }
+        fs.renameSync(p.backup,p.target);
+      } catch { preserve = true; }
+    }
+    throw new SetupError(preserve ?
+      'Update interrupted. Keep ~/.stob-claude.update for recovery and contact Stob.' :
+      'Update failed. Your previous installation was restored.');
+  } finally {
+    if (!preserve) {
+      try {
+        for (const p of plan) {
+          for (const file of [p.stage,p.backup]) if (info(file)) fs.unlinkSync(file);
+        }
+        fs.rmdirSync(updateDir);
+      } catch { console.error('Contact Stob about the remaining ~/.stob-claude.update folder.'); }
+    }
+  }
+  console.log('Stob.AI updated to 1.2.0. Restart your app and ask Stob to resume onboarding.');
+}
+
+async function install(option) {
+  check(!info(updateDir),'A Stob update is pending. Check with Stob before installing.');
+  const connect = !option ? desktop() : option === '--code' ? code : register(option.slice(2));
+  const current = info(dir);
+  const bundle = sourceBundle();
   const starter = JSON.parse(bundle['extension/manifest.json']).prompts[0].text;
   if (current) {
     installed();
@@ -258,6 +358,9 @@ async function install(option) {
   }[option || 'desktop'];
   console.log('Stob.AI installed locally for ' + client + '. ' + next);
   console.log('Stob checks your invitation on first use. Keep the invitation out of chat.');
+  console.log('Start with your business name. Have one example of an ideal customer in mind.');
+  console.log('You can review the plan and price without paying or sending any messages.');
+  console.log('To continue later, say “Use Stob to resume my onboarding.”');
   console.log('\nCopy and paste this into your private chat with ' + client + '.\n');
   console.log(starter + '\n');
 }
@@ -267,6 +370,10 @@ async function main(args) {
   check(Number(process.versions.node.split('.')[0]) >= 20, 'Use Node.js 20 or newer.');
   check(process.platform !== 'win32' && path.isAbsolute(home), 'Use a private macOS or Linux account.');
   directory(home);
+  if (args.length === 1 && args[0] === 'update') {
+    process.umask(0o077);
+    return update();
+  }
   if (!args.length && __filename === wrapper) {
     process.env.STOB_INVITATION = installed();
     return require('../extension/server/index.js').start();

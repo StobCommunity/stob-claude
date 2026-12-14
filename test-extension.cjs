@@ -26,7 +26,8 @@ function status(revision, linkedin){
     live:false, business:revision ? basic['business.name'] : '', linkedin,
     complete:!!revision, new_domains:0, next_action:revision ? 'quote' : 'answer_questions',
     missing:revision ? [] : [{key:'business.name',question:'What is your business name?'}],
-    blockers:[], quote_id:'', registry_pending:false, payment_verified:false,
+    blockers:[], quote_id:'', registry_pending:false,
+      guidance:{stage:'Your business',step:1,steps:6,remaining:1,message:'Continue from the saved answer.'}, payment_verified:false,
     outreach:false, purchases:false, setup:null,
   };
 }
@@ -36,7 +37,7 @@ function quote(revision, linkedin) {
     quote_id:'d'.repeat(64), revision, live:false, currency:'usd', business:basic['business.name'],
     linkedin, monthly_cents:cents, initial_cents:cents, setup_cents:0,
     domains:[], domains_approved:true, new_domains:0, linkedin_senders:Number(linkedin),
-    inboxes:20, apollo_credit_target:4000, expires_at:Math.floor(Date.now()/1000)+3600,
+    inboxes:20, prospecting_credit_target:4000, expires_at:Math.floor(Date.now()/1000)+3600,
     terms:'USD monthly subscription. All supplier work requires separate approval.',
   };
 }
@@ -417,12 +418,12 @@ if(process.argv[2]==='--offline-child'){
     assert.match(success(answers[1]).checkout_url,/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_live_/);
     assert.deepEqual(audit.map(x=>x.path),['/v1/onboard','/v1/quote','/v1/checkout']);
   });
-  test('accept the verified second hosted Stripe path',async()=>{
+  test('accept the verified second hosted checkout path',async()=>{
     const {answers}=await run([onboard(),approval()],'gPath',token,'yes');
     assert.match(success(answers[1]).checkout_url,/^https:\/\/checkout\.stripe\.com\/g\/pay\/cs_test_/);
   });
   for(const scenario of ['badPath','otherQuote','otherMode','otherSession','badUrl','query','fragment','unrelatedField','duplicateUrl','paid','offline']){
-    test('reject invalid Stripe checkout reply '+scenario+' without retries',async()=>{
+    test('reject invalid checkout reply '+scenario+' without retries',async()=>{
       const {audit,answers}=await run([onboard(),approval()],scenario,token,'yes');
       assert.equal(audit.length,3);
       failure(answers[1]);

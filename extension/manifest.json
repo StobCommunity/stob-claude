@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "stob-onboarding",
   "display_name": "Stob.AI Onboarding",
-  "version": "1.1.2",
-  "description": "Set up one business, review your quote and request a private Stripe Checkout link.",
-  "long_description": "After setup, open a private Claude chat and paste this message.\n\nUse Stob to onboard my business. Ask me one question at a time, configure my outreach strategy and show me my subscription price before requesting payment.\n\nKeep your invitation in settings. Your confirmed answers go to api.stob.ai. Choose email only or add LinkedIn. You can stop at the quote. Approve any priced domains separately and confirm your quote before requesting a Stripe link. You pay directly on Stripe. These tools cannot buy services or start campaigns.",
+  "version": "1.2.0",
+  "description": "Plan email outreach, choose whether to add LinkedIn and review your subscription price before you decide whether to pay.",
+  "long_description": "Enter your Stob invitation in the extension settings. Open a private Claude chat and paste this message.\n\nUse Stob to onboard my business. Ask me one question at a time, configure my outreach strategy and show me my subscription price before requesting payment.\n\nStart with your business name. Think of one ideal customer, what you offer them and who will handle replies. Stob saves confirmed answers at api.stob.ai. To continue later, say “Use Stob to resume my onboarding.”\n\nReview your outreach plan, then check the monthly price and any one-time domain costs. You can stop at the quote. If checkout is enabled, approve any new domains separately before requesting a private payment link. Completing LIVE checkout starts a recurring monthly subscription. TEST checkout makes no real charge. These tools cannot send messages or start campaigns.",
   "author": { "name": "Stob.AI" },
   "homepage": "https://stob.ai",
   "server": {
@@ -20,7 +20,7 @@
     "invitation": {
       "type": "string",
       "title": "Private Stob invitation",
-      "description": "Enter your invitation here and keep it out of chat. Once enabled, paste the onboarding message from the extension description into a private Claude chat.",
+      "description": "Paste your invitation here and keep it out of chat. Enable the extension, then copy the starter message above into a private Claude chat.",
       "sensitive": true,
       "required": true
     }
@@ -29,15 +29,15 @@
   "prompts": [
     {
       "name": "start_onboarding",
-      "description": "Start Stob onboarding and review your outreach strategy and subscription price.",
+      "description": "Plan outreach one question at a time, then review your subscription price.",
       "text": "Use Stob to onboard my business. Ask me one question at a time, configure my outreach strategy and show me my subscription price before requesting payment."
     }
   ],
   "tools": [
-    { "name": "status", "description": "Check your onboarding progress and outstanding questions." },
-    { "name": "onboard", "description": "Save confirmed answers for your business." },
-    { "name": "quote", "description": "Review your personalised quote after onboarding." },
-    { "name": "approve_domains", "description": "Ask for separate human confirmation of the specific domain names and one-time prices in the current quote. Does not place orders." },
-    { "name": "checkout", "description": "Only on the customer's request, confirm the exact quote with them and return a private Stripe link. The customer pays on Stripe." }
+    { "name": "status", "description": "Check saved progress, find the next unanswered question or check payment status." },
+    { "name": "onboard", "description": "Save only the answers the customer confirms. No messages are sent." },
+    { "name": "quote", "description": "After reviewing the outreach plan, show the monthly price, one-time costs and first payment." },
+    { "name": "approve_domains", "description": "Ask the customer to approve the exact domain names and one-time prices separately. This records approval without placing an order." },
+    { "name": "checkout", "description": "Only when requested, ask the customer to confirm the current quote and return a private checkout link. The customer completes payment on the checkout page." }
   ]
 }

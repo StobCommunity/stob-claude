@@ -1,0 +1,191 @@
+"""Offline migration checks. Run from a Git clone that includes 1.1.2."""
+from pathlib import Path
+import os
+import secrets
+import shutil
+import stat
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parent
+NODE = shutil.which('node')
+LAUNCHER = 'bin/stob-claude.cjs'
+# Pin the old Git blobs independently of the launcher's SHA-256 checks.
+BLOBS = {
+    LAUNCHER: '023133e38891a9e404f0cad6b7a8fbf614af6aac',
+    'extension/manifest.json': 'c5e92feea9039e970b61022d6507569dd2045b20',
+    'extension/server/index.js': '35b24bd1473ec42a697f4e539847d8ad0f1585cb',
+    'package.json': 'd8e74aebcb3b8b343813eb60b0fb7de7b2820024',
+}
+GUARD = r"""
+const fs = require('node:fs');
+const forbidden = () => { fs.writeFileSync('unexpected','blocked'); throw Error(); };
+for (const name of ['execFile','execFileSync','spawn','spawnSync','exec','execSync','fork'])
+  require('node:child_process')[name] = forbidden;
+require('node:net').Socket.prototype.connect = forbidden;
+require('node:https').request = forbidden;
+globalThis.fetch = forbidden;
+if (process.env.FAIL) {
+  const [method,step] = process.env.FAIL.split('/');
+  const original = fs[method];
+  let count = 0;
+  fs[method] = (...args) => {
+    if (++count === Number(step)) {
+      if (process.env.CONFLICT) fs.writeFileSync(args[1],'external edit',{flag:'wx'});
+      throw Error('Injected failure');
+    }
+    return original(...args);
+  };
+}
+"""
+
+
+class Update(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.old = {name:subprocess.check_output(['git','cat-file','blob',oid], cwd=ROOT,
+                   env={**os.environ, 'GIT_NO_LAZY_FETCH':'1'}) for name,oid in BLOBS.items()}
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix='Stob update ')
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve()
+        self.guard = self.home/'offline.cjs'
+        self.guard.write_text(GUARD)
+        self.config = self.home/'host-config'
+        self.config.write_text('untouched')
+        self.lock = self.home/'.stob-claude.update'
+        self.install = self.home/'.stob-claude'
+        self.install.mkdir(mode=0o700)
+        for folder in ['bin','extension','extension/server']:
+            (self.install/folder).mkdir(mode=0o700)
+        for name,data in self.old.items():
+            p = self.install/name
+            p.write_bytes(data)
+            p.chmod(0o700 if name == LAUNCHER else 0o600)
+        self.token = secrets.token_urlsafe(48).encode()
+        self.secret = self.install/'invitation'
+        self.secret.write_bytes(self.token)
+        self.secret.chmod(0o600)
+
+    def snapshot(self):
+        def state(p):
+            s = p.lstat()
+            data = os.readlink(p) if p.is_symlink() else p.read_bytes() if p.is_file() else None
+            return (s.st_ino, s.st_mode, s.st_nlink, data)
+        return {p.relative_to(self.home):state(p) for p in self.home.rglob('*')}
+
+    def update(self, success=False, *, fail='', conflict=False, source=ROOT, args=('update',)):
+        result = subprocess.run([NODE,'--require',str(self.guard),str(source/LAUNCHER),*args],
+            cwd=self.home, env={'HOME':str(self.home),'PATH':'','FAIL':fail,
+            'CONFLICT':'1' if conflict else ''}, input=b'',capture_output=True,timeout=5)
+        output = result.stdout + result.stderr
+        self.assertFalse(self.token in output or b'Stob invitation (hidden)' in output)
+        self.assertFalse((self.home/'unexpected').exists())
+        self.assertEqual(self.config.read_text(),'untouched')
+        self.assertEqual(result.returncode == 0,success,output.decode(errors='replace')[:250])
+        return output
+
+    def unchanged(self,**kwargs):
+        before = self.snapshot()
+        self.update(**kwargs)
+        self.assertTrue(before == self.snapshot(),'A failed update changed local files')
+
+    def test_upgrade_preserves_invitation_and_repeat_is_noop(self):
+        identity = self.secret.stat()
+        self.assertIn(b'1.2.0',self.update(True))
+        self.assertFalse(self.lock.exists())
+        self.assertTrue(self.secret.read_bytes() == self.token)
+        self.assertEqual(self.secret.stat().st_ino,identity.st_ino)
+        self.assertEqual(self.secret.stat().st_mtime_ns,identity.st_mtime_ns)
+        self.assertEqual(stat.S_IMODE(self.secret.stat().st_mode),0o600)
+        for name in BLOBS:
+            file = self.install/name
+            self.assertTrue(file.read_bytes() == (ROOT/name).read_bytes(),name)
+            self.assertEqual(stat.S_IMODE(file.stat().st_mode),0o700 if name==LAUNCHER else 0o600)
+        before = self.snapshot()
+        self.assertIn(b'already',self.update(True))
+        self.assertTrue(self.snapshot()==before)
+
+    def test_refuses_each_modified_file(self):
+        for name,original in self.old.items():
+            with self.subTest(name=name):
+                file = self.install/name
+                file.write_bytes(original+b' ')
+                self.unchanged()
+                file.write_bytes(original)
+
+    def test_refuses_unsupported_layout_and_missing_installation(self):
+        self.unchanged(args=('update','--codex'))
+        (self.install/'extension/server/unrelated').write_text('keep')
+        self.unchanged()
+        self.install.rename(self.home/'other')
+        self.unchanged()
+        self.install.symlink_to(self.home/'other',target_is_directory=True)
+        self.unchanged()
+
+    def test_refuses_unsafe_or_invalid_invitation(self):
+        self.secret.chmod(0o644)
+        self.unchanged()
+        self.secret.chmod(0o600)
+        self.secret.write_bytes(b'invalid')
+        self.unchanged()
+        self.secret.write_bytes(self.token)
+        outside = self.home/'elsewhere'
+        os.link(self.secret,outside)
+        self.unchanged()
+        self.secret.unlink()
+        self.unchanged()
+        self.secret.symlink_to(outside)
+        self.unchanged()
+
+    def test_refuses_linked_or_unsafe_code_and_directories(self):
+        file = self.install/LAUNCHER
+        file.chmod(0o755)
+        self.unchanged()
+        file.chmod(0o700)
+        os.link(file,self.home/'alternate')
+        self.unchanged()
+        (self.home/'alternate').unlink()
+        folder = self.install/'extension'
+        folder.chmod(0o775)
+        self.unchanged()
+        folder.chmod(0o700)
+        folder.rename(self.home/'external')
+        folder.symlink_to(self.home/'external',target_is_directory=True)
+        self.unchanged()
+
+    def test_conflicting_transaction_is_left_alone(self):
+        self.lock.mkdir(mode=0o700)
+        (self.lock/'keep').write_text('prior recovery')
+        self.unchanged()
+
+    def test_rejects_corrupt_update_package(self):
+        source = self.home/'source'
+        for name in BLOBS:
+            (source/name).parent.mkdir(parents=True,exist_ok=True)
+            shutil.copy2(ROOT/name,source/name)
+        for name in ('extension/manifest.json','extension/server/index.js','package.json'):
+            with self.subTest(name=name):
+                (source/name).write_text('damaged')
+                self.unchanged(source=source)
+                shutil.copy2(ROOT/name,source/name)
+
+    def test_rollback_restores_all_files_at_each_failure_point(self):
+        for op in ('writeFileSync','renameSync','linkSync','unlinkSync'):
+            for i in range(1,5):
+                with self.subTest(op=op,step=i):
+                    self.unchanged(fail=f'{op}/{i}')
+
+    def test_simultaneous_conflicting_edit_and_original_are_preserved(self):
+        result = self.update(fail='linkSync/2',conflict=True)
+        self.assertIn(b'recovery',result)
+        self.assertEqual((self.install/'extension/manifest.json').read_text(),'external edit')
+        self.assertTrue((self.lock/'old-1').read_bytes()==self.old['extension/manifest.json'])
+        self.assertTrue(self.secret.read_bytes()==self.token)
+        self.assertTrue((self.install/LAUNCHER).read_bytes()==self.old[LAUNCHER])
+
+
+if __name__ == '__main__':
+    unittest.main()
