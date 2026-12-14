@@ -1,0 +1,14 @@
+{
+  "name": "stob-claude",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Stob.AI onboarding and quote review for Claude Desktop and Claude Code",
+  "type": "commonjs",
+  "engines": { "node": ">=20" },
+  "bin": { "stob-claude": "bin/stob-claude.cjs" },
+  "files": [
+    "bin/stob-claude.cjs",
+    "extension/manifest.json",
+    "extension/server/index.js"
+  ]
+}

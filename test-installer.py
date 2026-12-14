@@ -1,0 +1,420 @@
+"""Offline installer regression checks, run with python3 -B test-installer.py.
+
+A separate temporary HOME, private CLI stub and transient package copy are
+created for each case. No real Claude app, credential, network or npm is used.
+"""
+from __future__ import annotations
+
+import errno
+import hashlib
+import json
+import os
+from pathlib import Path
+import pty
+import secrets
+import select
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+import unittest
+
+HERE = Path(__file__).resolve().parent
+NODE = Path(shutil.which('node')).resolve()
+PROMPT = b'Stob invitation (hidden)'
+FILE = Path('bin/stob-claude.cjs')
+FILES = (FILE, Path('extension/manifest.json'), Path('extension/server/index.js'), Path('package.json'))
+TEST_HTTPS = r"""
+'use strict';
+const fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
+const {Readable}=require('node:stream'), {EventEmitter}=require('node:events');
+const home=process.env.HOME;
+const fail=()=>{fs.writeFileSync(path.join(home,'unexpected-network'),'blocked');throw Error('Offline test');};
+require('node:net').Socket.prototype.connect=fail;
+require('node:tls').connect=fail;
+require('node:http').request=fail;
+require('node:http').get=fail;
+globalThis.fetch=fail;
+const https=require('node:https');
+https.get=fail;
+https.request=(options,cb)=>{
+  const headers=Object.fromEntries(Object.entries(options.headers).map(([k,v])=>[k.toLowerCase(),v]));
+  if(options.hostname!=='api.stob.ai'||options.path!=='/v1/status'||
+     options.protocol!=='https:'||options.method!=='POST'||options.rejectUnauthorized===false||
+     crypto.createHash('sha256').update(headers.authorization||'').digest('hex')!=='@@DIGEST@@')fail();
+  fs.appendFileSync(path.join(home,'mock-requests'),'status\n');
+  const req=new EventEmitter();
+  req.destroy=()=>{};
+  req.end=payload=>{
+    if(payload!=='{}')fail();
+    const res=Readable.from([Buffer.from(JSON.stringify({
+      status:'onboarding',complete:false,revision:0,live:false,missing:[],blockers:[],
+      business:'',linkedin:false,new_domains:0,next_action:'answer_questions',
+      quote_id:'',registry_pending:false,payment_verified:false,outreach:false,purchases:false,setup:null
+    }))]);
+    res.headers={'content-type':'application/json'};
+    res.statusCode=200;
+    queueMicrotask(()=>cb(res));
+  };
+  return req;
+};
+require('node:module').syncBuiltinESMExports();
+"""
+STUB = r"""
+import json,os,pathlib,sys
+home = pathlib.Path.home()
+record = {'args':sys.argv[1:], 'invitation_in_env':'STOB_INVITATION' in os.environ}
+with (home/'code-registration').open('a') as out:
+    out.write(json.dumps(record)+'\n')
+print('private-cli-marker',flush=True)
+print('private-cli-marker',file=sys.stderr,flush=True)
+if (home/'code-failure').exists():
+    sys.exit(1)
+"""
+
+
+class Installer(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix='Stob installer ')
+        self.addCleanup(temporary.cleanup)
+        self.sandbox = Path(temporary.name).resolve()
+        self.home = self.sandbox/'Customer One'
+        self.home.mkdir(mode=0o700)
+        self.desktop = self.home/'Library/Application Support/Claude'
+        self.config = self.desktop/'claude_desktop_config.json'
+        self.root = self.home/'.stob-claude'
+        self.wrapper = self.root/FILE
+        self.secret = self.root/'invitation'
+        self.registration = self.home/'code-registration'
+        self.source = self.sandbox/'temporary npx package'
+        self.script = self.source/FILE
+        for rel in FILES+(Path('SHA256SUMS'),):
+            if rel in FILES or (HERE/rel).is_file():
+                (self.source/rel).parent.mkdir(parents=True,exist_ok=True)
+                shutil.copy2(HERE/rel,self.source/rel)
+        self.invitation = 'offline_invitation_'+secrets.token_hex(24)
+        self.other = 'other_invitation_'+secrets.token_hex(24)
+        self.guard = self.sandbox/'offline.cjs'
+        fingerprint=hashlib.sha256(('Bearer '+self.invitation).encode()).hexdigest()
+        self.guard.write_text(TEST_HTTPS.replace('@@DIGEST@@',fingerprint))
+        self.bin=self.sandbox/'bin'
+        self.bin.mkdir(mode=0o700)
+        (self.bin/'node').symlink_to(NODE)
+        stub=self.bin/'claude'
+        stub.write_text('#!'+sys.executable+' -B\n'+STUB)
+        stub.chmod(0o700)
+        # No ambient API keys, host CLI, npm credentials, config or default PATH.
+        self.env={'HOME':str(self.home),'PATH':str(self.bin),'TMPDIR':str(self.sandbox),
+                  'LANG':'C.UTF-8','TERM':'xterm','PYTHONDONTWRITEBYTECODE':'1'}
+        self.seen=set()
+
+    def tearDown(self):
+        self.assertFalse((self.home/'unexpected-network').exists(),'Unexpected network attempt')
+
+    def desktop_setup(self, original=None):
+        self.desktop.mkdir(mode=0o700,parents=True,exist_ok=True)
+        if original is not None:
+            self.config.write_text(original if isinstance(original,str) else json.dumps(original))
+            self.config.chmod(0o600)
+
+    def backups(self):
+        return list(self.desktop.glob(self.config.name+'.stob-backup-*'))
+
+    def verify_absent(self,*data):
+        for raw in data:
+            for s in (self.invitation, self.other, 'private-cli-marker', *self.seen):
+                self.assertFalse(s.encode() in raw,'Sensitive input or raw subprocess output was echoed')
+
+    def cli(self,*args,answer=None,success=True,cancel=False,before_send=None):
+        """Use a real TTY. Never type unless a prompt is visible and echo is off."""
+        supplied=self.invitation if answer is None else answer
+        if len(supplied)>=10:
+            self.seen.add(supplied)
+        argv=[str(NODE),'--require',str(self.guard),str(self.script),'install',*args]
+        pid,fd=pty.fork()
+        if pid==0:
+            try:
+                os.chdir(self.sandbox)
+                os.execve(str(NODE),argv,self.env)
+            finally:
+                os._exit(97)
+        out=bytearray()
+        sent=False
+        status=None
+        eof=False
+        deadline=time.monotonic()+6
+        try:
+            while time.monotonic()<deadline:
+                if not eof and select.select([fd],[],[],.025)[0]:
+                    try:
+                        data=os.read(fd,4096)
+                    except OSError as exc:
+                        if exc.errno!=errno.EIO:raise
+                        data=b''
+                    if not data:eof=True
+                    else:out.extend(data)
+                if not sent and not eof and PROMPT in out:
+                    if not termios.tcgetattr(fd)[3] & termios.ECHO:
+                        if before_send:before_send()
+                        os.write(fd,b'\x03' if cancel else supplied.encode()+b'\r')
+                        sent=True
+                if status is None:
+                    done,result=os.waitpid(pid,os.WNOHANG)
+                    if done:status=os.waitstatus_to_exitcode(result)
+                if status is not None and eof:break
+                if eof:time.sleep(.01)
+        finally:
+            os.close(fd)
+            if status is None:
+                try:os.kill(pid,signal.SIGKILL)
+                except ProcessLookupError:pass
+                os.waitpid(pid,0)
+        self.verify_absent(out)
+        self.assertIsNotNone(status,'Prompt or TTY process did not terminate in time')
+        self.assertEqual(status==0,success,'Unexpected installer result: '+out.decode(errors='replace')[:300])
+        if success:self.assertTrue(sent,'No secure prompt received')
+        self.assertFalse((self.home/'mock-requests').exists(),'Installation must not contact the service')
+        return sent
+
+    def pipe(self, program, args, data, *, extra=None):
+        run=subprocess.run([str(NODE),'--require',str(self.guard),str(program),*args],
+                           input=data,capture_output=True,cwd=self.sandbox,
+                           env=self.env|(extra or {}),timeout=6)
+        self.verify_absent(run.stdout,run.stderr)
+        return run
+
+    def expect_files(self):
+        self.assertEqual(stat.S_IMODE(self.root.stat().st_mode),0o700)
+        self.assertEqual(stat.S_IMODE(self.secret.stat().st_mode),0o600)
+        self.assertTrue(self.secret.read_text().strip()==self.invitation,'Wrong saved invitation')
+        for rel in FILES:
+            file=self.root/rel
+            self.assertTrue(file.is_file() and not file.is_symlink())
+            self.assertEqual(file.read_bytes(),(self.source/rel).read_bytes())
+        for item in self.home.rglob('*'):
+            if item.is_file() and item!=self.secret:
+                self.verify_absent(item.read_bytes())
+
+    def expect_desktop(self):
+        document=json.loads(self.config.read_text())
+        stob=document['mcpServers']['stob']
+        self.assertEqual(stob,{'command':str(NODE),'args':[str(self.wrapper)]})
+        self.assertFalse(self.registration.exists())
+        return document
+
+    def handshake(self, *, success=True):
+        packets=[
+            {'id':1,'method':'initialize','params':{'protocolVersion':'2025-06-18',
+                'capabilities':{},'clientInfo':{'name':'local-test','version':'1'}}},
+            {'method':'notifications/initialized','params':{}},
+            {'id':2,'method':'tools/list','params':{}},
+            {'id':3,'method':'tools/call','params':{'name':'status','arguments':{}}},
+        ]
+        raw=b''.join(json.dumps({'jsonrpc':'2.0',**p}).encode()+b'\n' for p in packets)
+        res=self.pipe(self.wrapper,[],raw)
+        if not success:
+            self.assertNotEqual(res.returncode,0)
+            self.assertFalse((self.home/'mock-requests').exists())
+            return
+        self.assertEqual(res.returncode,0,res.stderr.decode(errors='replace')[:240])
+        replies=[json.loads(row) for row in res.stdout.splitlines()]
+        self.assertEqual([v['id'] for v in replies],[1,2,3])
+        self.assertEqual(replies[0]['result']['protocolVersion'],'2025-06-18')
+        self.assertEqual(sorted(t['name'] for t in replies[1]['result']['tools']),
+                         ['onboard','quote','status'])
+        result=replies[2]['result']
+        self.assertFalse(result.get('isError',False))
+        self.assertEqual(json.loads(result['content'][0]['text'])['status'],'onboarding')
+        self.assertEqual((self.home/'mock-requests').read_text(),'status\n')
+
+    def test_help_and_absent_desktop_are_nonmutating(self):
+        self.assertEqual(self.pipe(self.script,['--help'],b'').returncode,0)
+        self.cli(success=False)
+        self.assertFalse(self.root.exists() or self.desktop.exists() or self.registration.exists())
+
+    def test_noninteractive_install_rejected_even_with_invitation_env(self):
+        self.desktop_setup()
+        result=self.pipe(self.script,['install'],self.invitation.encode()+b'\n',
+                         extra={'STOB_INVITATION':self.invitation})
+        self.assertNotEqual(result.returncode,0)
+        self.assertFalse(self.root.exists() or self.config.exists())
+
+    def test_malformed_credentials_do_not_install(self):
+        self.desktop_setup()
+        for bad in ['short','bad space '+'A'*53,'sk_'+'live_'+'x'*46,'Z'*101]:
+            self.cli(answer=bad,success=False)
+            self.assertFalse(self.root.exists() or self.config.exists())
+
+    def test_ctrl_c_cancels_without_changes(self):
+        self.desktop_setup()
+        self.assertTrue(self.cli(cancel=True,success=False))
+        self.assertFalse(self.root.exists() or self.config.exists())
+
+    def test_desktop_config_and_runtime_survive_removing_transient_package(self):
+        self.desktop_setup()
+        self.cli()
+        self.expect_files()
+        self.expect_desktop()
+        self.assertFalse(self.backups())
+        shutil.rmtree(self.source)
+        self.handshake()
+
+    def test_config_merge_backup_and_safe_repeat(self):
+        prior={'mcpServers':{'unrelated':{'command':'some other tool','args':['a b']}},
+               'preferences':{'theme':'dark','locale':'en-GB'}}
+        self.desktop_setup(prior)
+        old=self.config.read_bytes()
+        self.cli()
+        self.expect_files()
+        document=self.expect_desktop()
+        del document['mcpServers']['stob']
+        self.assertEqual(document,prior)
+        self.assertEqual(len(self.backups()),1)
+        self.assertEqual(self.backups()[0].read_bytes(),old)
+        self.assertFalse(self.backups()[0].stat().st_mode&0o077)
+        current=self.config.read_bytes()
+        self.cli()
+        self.assertEqual(current,self.config.read_bytes())
+        self.assertEqual(len(self.backups()),1)
+        self.cli(answer=self.other,success=False)
+        self.assertEqual(current,self.config.read_bytes())
+        self.expect_files()
+
+    def test_malformed_and_ambiguous_configs_are_preserved(self):
+        for original in ['{','[]','null','{"mcpServers":[]}','{"mcpServers":null}',
+                         '{"mcpServers":{},"mcpServers":{}}',
+                         r'{"mcpServers":{},"mcpS\u0065rvers":{}}']:
+            with self.subTest(original=original):
+                self.desktop_setup(original)
+                self.cli(success=False)
+                self.assertFalse(self.root.exists() or self.backups())
+                self.assertEqual(self.config.read_text(),original)
+
+    def test_conflicting_stob_registration_is_preserved(self):
+        original={'mcpServers':{'stob':{'command':'/existing/bin/stob','args':['other']}}}
+        self.desktop_setup(original)
+        self.cli(success=False)
+        self.assertEqual(json.loads(self.config.read_text()),original)
+        self.assertFalse(self.root.exists() or self.backups())
+
+    def test_symlink_hardlink_and_unsafe_mode_on_config(self):
+        self.desktop_setup()
+        outside=self.sandbox/'external'
+        outside.write_text('{}')
+        outside.chmod(0o600)
+        self.config.symlink_to(outside)
+        self.cli(success=False)
+        self.assertTrue(self.config.is_symlink())
+        self.config.unlink()
+        os.link(outside,self.config)
+        self.cli(success=False)
+        self.assertTrue(self.config.samefile(outside))
+        self.config.unlink()
+        self.desktop_setup('{}')
+        self.config.chmod(0o666)
+        self.cli(success=False)
+        self.assertFalse(self.root.exists() or self.backups())
+        self.assertEqual(outside.read_text(),'{}')
+        self.assertEqual(self.config.read_text(),'{}')
+
+    def test_foreign_or_linked_install_directory_is_untouched(self):
+        self.desktop_setup()
+        outside=self.sandbox/'elsewhere'
+        outside.mkdir(mode=0o700)
+        self.root.symlink_to(outside,target_is_directory=True)
+        self.cli(success=False)
+        self.assertEqual(list(outside.iterdir()),[])
+        self.root.unlink()
+        self.root.mkdir(mode=0o700)
+        marker=self.root/'foreign.txt'
+        marker.write_text('preserve')
+        self.cli(success=False)
+        self.assertFalse(self.config.exists())
+        self.assertEqual(list(self.root.iterdir()),[marker])
+        self.assertEqual(marker.read_text(),'preserve')
+
+    def test_concurrent_config_change_aborts_registration(self):
+        self.desktop_setup({'preferences':{'locale':'en-GB'}})
+        external='{"mcpServers":{"third-party":{"command":"other"}}}'
+        def update():
+            self.config.write_text(external)
+        self.assertTrue(self.cli(before_send=update,success=False))
+        self.assertEqual(self.config.read_text(),external)
+        self.assertFalse(self.root.exists() or self.backups())
+
+    def test_concurrent_creation_does_not_overwrite_user_config(self):
+        self.desktop_setup()
+        self.assertTrue(self.cli(before_send=lambda:self.config.write_text('{}'),success=False))
+        self.assertEqual(self.config.read_text(),'{}')
+        self.assertFalse(self.root.exists() or self.backups())
+        self.assertEqual(list(self.desktop.iterdir()),[self.config])
+
+    def test_symlink_to_desktop_directory_does_not_redirect_installation(self):
+        outside=self.sandbox/'outside'
+        outside.mkdir(mode=0o700)
+        self.desktop.parent.mkdir(parents=True)
+        self.desktop.symlink_to(outside,target_is_directory=True)
+        self.cli(success=False)
+        self.assertEqual(list(outside.iterdir()),[])
+        self.assertFalse(self.root.exists())
+
+    def test_source_integrity_checked_before_prompt(self):
+        self.desktop_setup()
+        manifest=self.source/'extension/manifest.json'
+        manifest.write_bytes(manifest.read_bytes()+b' ')
+        self.assertFalse(self.cli(success=False))
+        self.assertFalse(self.config.exists() or self.root.exists())
+
+    def test_installed_server_integrity_checked_before_responding(self):
+        self.desktop_setup()
+        self.cli()
+        script=self.root/'extension/server/index.js'
+        script.write_bytes(script.read_bytes()+b' ')
+        self.handshake(success=False)
+
+    def test_code_conflict_preserves_existing_desktop_registration(self):
+        self.desktop_setup()
+        self.cli()
+        saved=self.config.read_bytes()
+        (self.home/'code-failure').touch()
+        self.cli('--code',success=False)
+        self.assertTrue(self.registration.exists())
+        self.assertEqual(saved,self.config.read_bytes())
+        self.expect_files()
+        self.handshake()
+
+    def test_runtime_rejects_unprotected_or_linked_credential(self):
+        self.desktop_setup()
+        self.cli()
+        self.secret.chmod(0o644)
+        self.handshake(success=False)
+        self.secret.chmod(0o600)
+        outside=self.sandbox/'external-access'
+        self.secret.rename(outside)
+        self.secret.symlink_to(outside)
+        self.handshake(success=False)
+
+    def test_code_registers_absolute_paths_without_credentials(self):
+        self.cli('--code')
+        self.assertFalse(self.config.exists())
+        self.expect_files()
+        calls=[json.loads(line) for line in self.registration.read_text().splitlines()]
+        self.assertEqual(calls,[{'args':['mcp','add','--scope','user','--transport','stdio','stob',
+                                        '--',str(NODE),str(self.wrapper)],'invitation_in_env':False}])
+        shutil.rmtree(self.source)
+        self.handshake()
+
+    def test_code_registration_failure_rolls_back_only_new_install(self):
+        (self.home/'code-failure').touch()
+        self.cli('--code',success=False)
+        self.assertTrue(self.registration.exists())
+        self.assertFalse(self.root.exists() or self.config.exists())
+        self.verify_absent(self.registration.read_bytes())
+
+
+if __name__=='__main__':
+    unittest.main()

@@ -1,0 +1,29 @@
+"""Build the Claude Desktop extension with only the two reviewed runtime files."""
+from pathlib import Path
+from hashlib import sha256
+import json
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+
+root = Path(__file__).resolve().parent
+src = root / 'extension'
+target = root / 'Stob-AI.mcpb'
+files = ['manifest.json','server/index.js']
+manifest = json.loads((src / files[0]).read_text(encoding='utf-8'))
+assert manifest['server']['entry_point'] == files[1]
+assert manifest['user_config']['invitation']['sensitive'] is True
+assert manifest['server']['mcp_config']['env'] == {'STOB_INVITATION':'${user_config.invitation}'}
+assert [x['name'] for x in manifest['tools']] == ['status','onboard','quote']
+with ZipFile(target, 'w') as bundle:
+    for filename in files:
+        path = src / filename
+        assert path.is_file() and not path.is_symlink()
+        entry = ZipInfo(filename, (2026, 1, 1, 0, 0, 0))
+        entry.create_system = 3
+        entry.external_attr = 0o100644 << 16
+        bundle.writestr(entry, path.read_bytes(), compress_type=ZIP_DEFLATED, compresslevel=9)
+with ZipFile(target) as bundle:
+    assert bundle.testzip() is None and bundle.namelist() == files
+    assert all(bundle.read(f) == (src / f).read_bytes() for f in files)
+line = sha256(target.read_bytes()).hexdigest() + '  ' + target.name + '\n'
+(root / 'SHA256SUMS').write_text(line, encoding='ascii')
+print(line, end='')

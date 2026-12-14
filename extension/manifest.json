@@ -1,0 +1,34 @@
+{
+  "manifest_version": "0.3",
+  "name": "stob-onboarding",
+  "display_name": "Stob.AI Onboarding",
+  "version": "1.0.0",
+  "description": "Set up one business with Stob.AI and review a personalised quote.",
+  "long_description": "Enter the private invitation supplied by Stob.AI in the extension settings. Ask Claude to start your Stob onboarding. Your confirmed answers go to api.stob.ai. You can choose email only or add LinkedIn. The extension stops at quote review. It cannot approve domains, take payments, buy services or launch campaigns.",
+  "author": { "name": "Stob.AI" },
+  "homepage": "https://stob.ai",
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.js"],
+      "env": { "STOB_INVITATION": "${user_config.invitation}" }
+    }
+  },
+  "user_config": {
+    "invitation": {
+      "type": "string",
+      "title": "Private Stob invitation",
+      "description": "Enter the invitation for one business here. Keep it out of chat.",
+      "sensitive": true,
+      "required": true
+    }
+  },
+  "compatibility": { "runtimes": { "node": ">=18.0.0" } },
+  "tools": [
+    { "name": "status", "description": "Check your onboarding progress and outstanding questions." },
+    { "name": "onboard", "description": "Save confirmed answers for your business." },
+    { "name": "quote", "description": "Review your personalised quote after onboarding." }
+  ]
+}

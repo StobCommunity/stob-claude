@@ -1,0 +1,300 @@
+'use strict';
+// Run with node --test test-extension.cjs. The extension directory is read-only.
+// Only synthetic credentials are placed in the child environment. HTTPS is a
+// local request/response stub and all outbound socket connections are disabled.
+const fs = require('node:fs');
+const path = require('node:path');
+const {EventEmitter, once} = require('node:events');
+const {spawn} = require('node:child_process');
+const {Readable} = require('node:stream');
+const {createInterface} = require('node:readline');
+const assert = require('node:assert/strict');
+
+const directory = path.join(__dirname, 'extension');
+const entry = path.join(directory, 'server', 'index.js');
+const token = 'offline_test_invitation_'.padEnd(64, 'v');
+const invalid = 'expired_test_invitation_'.padEnd(64, 'w');
+const fakeKey = 'sk_' + 'test_' + 'never_display_'.repeat(3);
+const fakeLink = 'https://checkout.stripe.com/c/pay/cs_test_ForOfflineChecksOnly';
+const poison = 'This hostile body contains ' + fakeKey;
+const basic = {'business.name':'Fictional AV', linkedin:false, new_domains:0};
+const sensitive = [token, invalid, fakeKey, fakeLink, 'untrusted-body-marker'];
+
+function status(revision, linkedin){
+  return {
+    status: revision ? 'ready' : 'onboarding', revision,
+    live:false, business:revision ? basic['business.name'] : '', linkedin,
+    complete:!!revision, new_domains:0, next_action:revision ? 'quote' : 'answer_questions',
+    missing:revision ? [] : [{key:'business.name',question:'What is your business name?'}],
+    blockers:[], quote_id:'', registry_pending:false, payment_verified:false,
+    outreach:false, purchases:false, setup:null,
+  };
+}
+function quote(revision, linkedin) {
+  const cents = linkedin ? 39900 : 31900;
+  return {
+    quote_id:'d'.repeat(64), revision, live:false, currency:'usd', business:basic['business.name'],
+    linkedin, monthly_cents:cents, initial_cents:cents, setup_cents:0,
+    domains:[], domains_approved:true, new_domains:0, linkedin_senders:Number(linkedin),
+    inboxes:20, apollo_credit_target:4000, expires_at:Math.floor(Date.now()/1000)+3600,
+    terms:'USD monthly subscription. All supplier work requires separate approval.',
+  };
+}
+
+// This function is only run in an isolated child, before loading the server.
+function mockTransport(scenario){
+  const invitation=process.env.STOB_INVITATION;
+  const audit = item => fs.writeSync(3, JSON.stringify(item)+'\n');
+  const denied = () => { audit({denied:true}); throw new Error('Offline only'); };
+  const https = require('node:https');
+  require('node:http').request = denied;
+  require('node:http').get = denied;
+  require('node:net').Socket.prototype.connect = denied;
+  require('node:tls').connect = denied;
+  https.get = denied;
+  globalThis.fetch = denied;
+  let revision=0, selected=false;
+  https.request = (options,callback) => {
+    const req = new EventEmitter();
+    req.setTimeout = (_,fn)=>{ if(fn)req.on('timeout',fn);return req; };
+    req.destroy = err=>{if(err)queueMicrotask(()=>req.emit('error',err));return req;};
+    req.end = bytes=>{
+      const request = Buffer.from(bytes ?? '');
+      const headers = Object.fromEntries(Object.entries(options.headers).map(([k,v])=>[k.toLowerCase(),v]));
+      const body = JSON.parse(request.toString());
+      const ok = options.hostname==='api.stob.ai' && options.protocol==='https:' &&
+        options.method==='POST' && (!options.port||Number(options.port)===443) &&
+        options.rejectUnauthorized!==false && !options.auth &&
+        headers.authorization==='Bearer '+invitation &&
+        Number(headers['content-length'])===request.length &&
+        /^application\/json(?:;|$)/.test(headers['content-type']) &&
+        !headers.cookie && !headers.origin && !headers['proxy-authorization'] &&
+        !sensitive.some(x=>[request.toString(),options.path].some(t=>t.includes(x)));
+      audit({ok,path:options.path,body:ok?body:null});
+      const send = (code,data,extra={})=>{
+        const raw=Buffer.from(typeof data==='string'?data:JSON.stringify(data));
+        const res=Readable.from([raw.subarray(0,10),raw.subarray(10)]);
+        res.statusCode=code;
+        res.headers={'content-type':'application/json','content-length':String(raw.length),...extra};
+        queueMicrotask(()=>callback(res));
+      };
+      if(!ok)return send(400,{error:poison});
+      if(invitation!==token)return send(401,{code:'denied',error:poison});
+      if(scenario==='redirect')return send(307,{error:poison},{location:'https://redirect.invalid/unsafe'});
+      if(scenario==='error')return send(500,{code:'invalid',error:'untrusted-body-marker'});
+      if(scenario==='network')return req.destroy(new Error('untrusted-body-marker '+token));
+      if(scenario==='wrongType')return send(200,status(0,false),{'content-type':'text/html'});
+      if(scenario==='duplicate')return send(200,'{"revision":999,'+JSON.stringify(status(0,false)).slice(1));
+      if(scenario==='unexpectedWrite')return send(200,{...status(0,false),purchases:true});
+      if(scenario==='malformed')return send(200,'{"malformed":"untrusted-body-marker"');
+      if(scenario==='invitation')return send(200,{...status(0,false),business:token});
+      if(scenario==='checkoutLeak')return send(200,{...status(0,false),business:fakeLink});
+      if(scenario==='keyLeak')return send(200,{...status(0,false),business:fakeKey});
+      if(scenario.startsWith('sensitiveField.'))return send(200,{
+        ...status(0,false),setup:{[scenario.slice(15)]:'untrusted-body-marker'}
+      });
+      if(scenario==='oversize')return send(200,{...status(0,false),business:'v'.repeat(800*1024)});
+      if(options.path==='/v1/status')return send(200,status(revision,selected));
+      if(body.expected_revision!==revision)return send(409,{code:'stale',error:poison});
+      if(options.path==='/v1/onboard'){
+        selected=body.answers.linkedin;
+        return send(200,status(++revision,selected));
+      }
+      if(options.path==='/v1/quote'){
+        if(!revision)return send(409,{code:'incomplete',error:poison});
+        const q=quote(revision,selected);
+        if(scenario==='tampered')q.initial_cents+=99;
+        if(scenario==='wrongRevision')q.revision+=1;
+        if(scenario==='domains'||scenario==='badDomains'){
+          q.domains_approved=false;q.new_domains=2;
+          q.domains=[{domain:'first.invalid',cents:1650},{domain:'second.invalid',cents:1650}];
+          q.setup_cents=3300;q.initial_cents+=q.setup_cents;
+          if(scenario==='badDomains')q.domains[1].cents++;
+        }
+        return send(200,q);
+      }
+      return denied();
+    };
+    return req;
+  };
+  require('node:module').syncBuiltinESMExports();
+}
+
+if(process.argv[2]==='--offline-child'){
+  mockTransport(process.argv[3]);
+  process.argv=[process.execPath,entry];
+  require(entry);
+}else{
+  const {test}=require('node:test');
+  const init={protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'offline-test',version:'1.0'}};
+  const rpc=(method,params={},id)=>({jsonrpc:'2.0',method,params,...(id===undefined?{}:{id})});
+  const call=(name,args={})=>rpc('tools/call',{name,arguments:args},1);
+  const onboard=(linkedin=false)=>call('onboard',{expected_revision:0,answers:{...basic,linkedin}});
+  const getQuote=()=>call('quote',{expected_revision:1});
+
+  async function run(messages=[],scenario='ok',envToken=token){
+    const env=envToken===null?{}:{STOB_INVITATION:envToken};
+    const child=spawn(process.execPath,[__filename,'--offline-child',scenario],{
+      env,cwd:directory,stdio:['pipe','pipe','pipe','pipe'],windowsHide:true,
+    });
+    const exited=once(child,'close');
+    const watchdog=setTimeout(()=>child.kill('SIGKILL'),8000);
+    const output=createInterface({input:child.stdout,crlfDelay:Infinity});
+    const iterator=output[Symbol.asyncIterator]();
+    let stdout='',stderr='',transport='';
+    child.stdout.on('data',b=>{stdout+=b;});
+    child.stderr.on('data',b=>{stderr+=b;});
+    child.stdio[3].on('data',b=>{transport+=b;});
+    const answers=[];
+    try {
+      let id=0;
+      const send=async request=>{
+        if(request.id!==undefined)request.id=++id;
+        child.stdin.write(JSON.stringify(request)+'\n');
+        if(request.id===undefined)return;
+        const line=await iterator.next();
+        assert.ok(!line.done,'Server closed before replying');
+        const res=JSON.parse(line.value);
+        assert.equal(res.jsonrpc,'2.0');
+        assert.equal(res.id,id);
+        assert.ok(Boolean(res.result)!==Boolean(res.error),'Ambiguous response');
+        return res;
+      };
+      if(scenario==='preInit')failure(await send(call('status')));
+      const start=await send(rpc('initialize',init,1));
+      assert.ok(start.result?.capabilities?.tools);
+      assert.equal(start.result.protocolVersion,init.protocolVersion);
+      await send(rpc('notifications/initialized'));
+      for(const request of messages) answers.push(await send(request));
+      child.stdin.end();
+      const [code,signal]=await exited;
+      assert.equal(signal,null);
+      assert.equal(code,0);
+      assert.equal(stdout.trim().split('\n').length,1+messages.length+Number(scenario==='preInit'),'Stray stdout or notification response');
+      const audit=transport.trim().split('\n').filter(Boolean).map(l=>JSON.parse(l));
+      for(const item of audit)assert.ok(item.ok && /^\/v1\/(status|onboard|quote)$/.test(item.path),'Unexpected outbound request');
+      return {answers,audit};
+    }finally{
+      clearTimeout(watchdog);
+      if(child.exitCode===null && child.signalCode===null)child.kill('SIGKILL');
+      for(const s of sensitive)assert.ok(!(stdout+stderr).includes(s),'Private value or raw error exposed');
+    }
+  }
+  function success(packet){
+    assert.ok(!packet.error && !packet.result.isError,'Unexpected MCP rejection');
+    const first=packet.result.content[0];
+    assert.equal(first.type,'text');
+    return JSON.parse(first.text);
+  }
+  function failure(packet){
+    assert.ok(packet.error||packet.result.isError===true,'Expected a safe rejection');
+  }
+
+  test('manifest uses private user configuration for one invitation',()=>{
+    const m=JSON.parse(fs.readFileSync(path.join(directory,'manifest.json'),'utf8'));
+    assert.equal(m.user_config.invitation.sensitive,true);
+    assert.equal(m.user_config.invitation.required,true);
+    assert.equal(m.server.type,'node');
+    assert.equal(path.resolve(directory,m.server.entry_point),entry);
+    assert.equal(m.server.mcp_config.env.STOB_INVITATION,'${user_config.invitation}');
+    assert.ok(!JSON.stringify(m.server.mcp_config.args).includes('invitation'));
+  });
+  test('initialize and discovery are offline and expose exactly three tools',async()=>{
+    const {answers,audit}=await run([rpc('tools/list',{},1),rpc('ping',{},1)]);
+    assert.equal(audit.length,0);
+    const tools=answers[0].result.tools;
+    assert.deepEqual(tools.map(t=>t.name).sort(),['onboard','quote','status']);
+    for(const tool of tools)assert.ok(!/invitation|access_token|api_key/.test(JSON.stringify(tool.inputSchema)));
+    assert.deepEqual(answers[1].result,{});
+  });
+  test('status before initialization cannot touch the service',async()=>{
+    const {audit}=await run([],'preInit');
+    assert.equal(audit.length,0);
+  });
+  test('domain prices are itemized without granting approval or issuing payment links',async()=>{
+    const {audit,answers}=await run([onboard(),getQuote()],'domains');
+    assert.deepEqual(audit.map(r=>r.path),['/v1/onboard','/v1/quote']);
+    const q=success(answers[1]);
+    assert.equal(q.domains_approved,false);
+    assert.equal(q.initial_cents,35200);
+    assert.equal(q.setup_cents,3300);
+  });
+  for(const li of [false,true]){
+    test('onboard and request only a draft quote with LinkedIn '+(li?'on':'off'),async()=>{
+      const {answers,audit}=await run([call('status'),onboard(li),getQuote()]);
+      assert.deepEqual(audit,[
+        {ok:true,path:'/v1/status',body:{}},
+        {ok:true,path:'/v1/onboard',body:{expected_revision:0,answers:{...basic,linkedin:li}}},
+        {ok:true,path:'/v1/quote',body:{expected_revision:1}},
+      ]);
+      assert.equal(success(answers[0]).revision,0);
+      assert.equal(success(answers[1]).complete,true);
+      const q=success(answers[2]);
+      assert.equal(q.linkedin,li);
+      assert.equal(q.monthly_cents,li?39900:31900);
+      assert.equal(q.initial_cents,q.monthly_cents);
+      assert.equal(q.live,false);
+    });
+  }
+  test('no implicit retries, checkout, approvals or workflow execution',async()=>{
+    const methods=['approve_domains','approve-domains','checkout','pay','execute','run','admin','onboard/../../checkout'];
+    const {answers,audit}=await run(methods.map(name=>call(name)));
+    assert.equal(audit.length,0);
+    answers.forEach(failure);
+  });
+  test('refuse invalid answers and credentials before HTTPS',async()=>{
+    const values=[{linkedin:1},{linkedin:'false'},{new_domains:-1},{new_domains:5},
+      {password:'private'}, {'business.name':fakeKey}, {'business.name':'Bearer '+token},
+      {'business.name':token}];
+    const messages=values.map(answers=>call('onboard',{expected_revision:0,answers}));
+    messages.push(call('status',{customer_id:'unrelated'}),call('quote',{expected_revision:-1}),
+      call('quote',{expected_revision:true}),call('onboard',{expected_revision:0,answers:{},token}));
+    const {answers,audit}=await run(messages);
+    assert.equal(audit.length,0);
+    answers.forEach(failure);
+  });
+  test('requests larger than the server limit are rejected locally',async()=>{
+    const args={expected_revision:0,answers:{routes:Array.from({length:52},
+      ()=>({message:'Fictional message '.repeat(80)}))}};
+    const n=Buffer.byteLength(JSON.stringify(args));
+    assert.ok(n>65536 && n<128*1024);
+    const {audit,answers}=await run([call('onboard',args)]);
+    assert.equal(audit.length,0);
+    failure(answers[0]);
+  });
+  for(const field of ['authorization','password','api_key','token']){
+    test('opaque credential is rejected by response field '+field,async()=>{
+      const {answers,audit}=await run([call('status')],'sensitiveField.'+field);
+      assert.equal(audit.length,1);
+      failure(answers[0]);
+    });
+  }
+  test('a customer invitation is required and no malformed token is forwarded',async()=>{
+    for(const t of [null,'bad',fakeKey]){
+      const {answers,audit}=await run([call('status')],'ok',t);
+      assert.equal(audit.length,0);failure(answers[0]);
+    }
+  });
+  test('an invalidated invitation fails once and returns no server details',async()=>{
+    const {answers,audit}=await run([call('status')],'ok',invalid);
+    assert.equal(audit.length,1);failure(answers[0]);
+  });
+  test('incomplete and stale requests return errors without advancing the workflow',async()=>{
+    const {answers,audit}=await run([call('quote',{expected_revision:0}),onboard(),onboard()]);
+    failure(answers[0]);success(answers[1]);failure(answers[2]);
+    assert.equal(audit.length,3);
+  });
+  for(const scenario of ['redirect','network','error','malformed','wrongType','duplicate','unexpectedWrite','invitation','checkoutLeak','keyLeak','oversize']){
+    test('fail closed on '+scenario,async()=>{
+      const {answers,audit}=await run([call('status')],scenario);
+      assert.equal(audit.length,1);
+      failure(answers[0]);
+    });
+  }
+  for(const scenario of ['tampered','wrongRevision','badDomains']){
+    test('reject quote with '+scenario+' data',async()=>{
+      const {answers,audit}=await run([onboard(),getQuote()],scenario);
+      assert.equal(audit.length,2);success(answers[0]);failure(answers[1]);
+    });
+  }
+}
