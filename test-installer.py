@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import runpy
 import secrets
 import select
 import shutil
@@ -28,6 +29,7 @@ import unittest
 HERE = Path(__file__).resolve().parent
 NODE = Path(shutil.which('node')).resolve()
 PROMPT = b'Stob invitation (hidden)'
+CONFIRM_RENEW = b'Type REPLACE to continue (hidden)'
 CHAT_LABEL = b'Copy and paste this into your private chat with '
 CHAT_PROMPT = (b'Use Stob to onboard my business. Ask me one question at a time, '
                b'configure my outreach strategy and show me my subscription price before requesting payment.')
@@ -41,6 +43,13 @@ const fs=require('node:fs'), path=require('node:path'), crypto=require('node:cry
 const {Readable}=require('node:stream'), {EventEmitter}=require('node:events');
 const home=process.env.HOME;
 const fail=()=>{fs.writeFileSync(path.join(home,'unexpected-network'),'blocked');throw Error('Offline test');};
+if(process.env.RENEW_FAIL) {
+  const original=fs.renameSync;
+  fs.renameSync=(a,b)=>{
+    if(b===path.join(home,'.stob-claude','invitation'))throw Error('Synthetic rename interruption');
+    return original(a,b);
+  };
+}
 require('node:net').Socket.prototype.connect=fail;
 require('node:tls').connect=fail;
 require('node:http').request=fail;
@@ -198,7 +207,8 @@ class Installer(unittest.TestCase):
         lines=[line for line in output.partition(label)[2].splitlines()[1:] if line]
         self.assertEqual(lines[:1],[CHAT_PROMPT])
 
-    def cli(self,*args,answer=None,success=True,cancel=False,before_send=None,billing=False):
+    def cli(self,*args,answer=None,success=True,cancel=False,before_send=None,billing=False,
+            renew=False,confirm='REPLACE'):
         """Use a real TTY. Realistic billing confirmations contain no secrets."""
         if billing:self.assertIn(answer,('YES',''))
         supplied=self.invitation if answer is None else answer
@@ -206,6 +216,7 @@ class Installer(unittest.TestCase):
             self.seen.add(supplied)
         argv=[str(NODE),'--require',str(self.guard),str(self.script),'install',*args]
         if billing:argv[3:]=[str(self.wrapper),'billing',*args]
+        if renew:argv[4]='renew'
         prompt=b'Type YES to confirm' if billing else PROMPT
         pid,fd=pty.fork()
         if pid==0:
@@ -215,7 +226,7 @@ class Installer(unittest.TestCase):
             finally:
                 os._exit(97)
         out=bytearray()
-        sent=False
+        sent=confirmed=False
         status=None
         eof=False
         deadline=time.monotonic()+6
@@ -229,8 +240,13 @@ class Installer(unittest.TestCase):
                         data=b''
                     if not data:eof=True
                     else:out.extend(data)
+                if renew and not confirmed and not eof and CONFIRM_RENEW in out:
+                    if not termios.tcgetattr(fd)[3] & termios.ECHO:
+                        os.write(fd,confirm.encode()+b'\r')
+                        confirmed=True
                 if not sent and not eof and prompt in out:
                     if billing or not termios.tcgetattr(fd)[3] & termios.ECHO:
+                        if renew:self.assertTrue(confirmed and confirm=='REPLACE')
                         if before_send:before_send()
                         os.write(fd,b'\x03' if cancel else supplied.encode()+b'\r')
                         sent=True
@@ -249,7 +265,8 @@ class Installer(unittest.TestCase):
         self.assertIsNotNone(status,'Prompt or TTY process did not terminate in time')
         self.assertEqual(status==0,success,'Unexpected installer result: '+out.decode(errors='replace')[:300])
         if success:self.assertTrue(sent,'No secure prompt received')
-        self.check_chat_prompt(out,CLIENTS[args] if success and not billing else None)
+        self.check_chat_prompt(out,CLIENTS[args] if success and not billing and not renew else None)
+        if renew and success:self.assertIn(b'Replacement saved locally.',out)
         if billing:return bytes(out)
         self.assertFalse((self.home/'mock-requests').exists(),'Installation must not contact the service')
         return sent
@@ -363,6 +380,91 @@ class Installer(unittest.TestCase):
             with self.subTest(client=client):
                 self.assertTrue(self.cli(*args,cancel=True,success=False))
                 self.assertFalse(self.root.exists() or self.config.exists())
+
+    def test_renew_replaces_only_local_invitation_and_resumes_new_session(self):
+        self.desktop_setup()
+        self.cli()
+        self.cli('--codex')
+        before={p:p.read_bytes() for p in self.home.rglob('*') if p.is_file() and p!=self.secret}
+        previous=self.secret.stat()
+        self.cli(renew=True,answer=self.other)
+        self.assertNotEqual(previous.st_ino,self.secret.stat().st_ino)
+        self.assertEqual(stat.S_IMODE(self.secret.stat().st_mode),0o600)
+        self.assertTrue(self.secret.read_text()==self.other)
+        self.assertTrue(before=={p:p.read_bytes() for p in self.home.rglob('*') if p.is_file() and p!=self.secret})
+        self.assertFalse((self.home/'.stob-claude.update').exists())
+        self.guard.write_text(TEST_HTTPS.replace('@@DIGEST@@',hashlib.sha256(('Bearer '+self.other).encode()).hexdigest()))
+        self.handshake()
+
+    def test_renew_preserves_earlier_release_files(self):
+        self.cli('--code')
+        pins=runpy.run_path(str(HERE/'test-update.py'))
+        original_130=dict(zip(map(str,FILES),[
+            '3a8dfe08efc4827cbfb796d3f50c2a5e00dab1af','747150c2182dbbfdff41b051dc2e4a8a81cda103',
+            'db719d910442947bada43648c0e404f2c526c39b','5cd3c98556946c505e4b898dc9e6b4a080bca7b7']))
+        for blobs in (pins['BLOBS'],pins['BLOBS_120'],original_130):
+            with self.subTest(version=blobs[str(FILE)]):
+                self.secret.write_text(self.invitation)
+                before={}
+                for rel,oid in blobs.items():
+                    before[rel]=subprocess.check_output(['git','cat-file','blob',oid],cwd=HERE,
+                                                        env={**os.environ,'GIT_NO_LAZY_FETCH':'1'})
+                    (self.root/rel).write_bytes(before[rel])
+                self.cli(renew=True,answer=self.other)
+                self.assertTrue(self.secret.read_text()==self.other)
+                self.assertTrue(all((self.root/rel).read_bytes()==data for rel,data in before.items()))
+        self.cli('--codex',answer=self.other)
+        self.assertEqual(self.pipe(self.script,['update'],b'').returncode,0)
+        self.assertEqual(self.wrapper.read_bytes(),before[str(FILE)])
+
+    def test_renew_requires_explicit_confirmation_and_hidden_input(self):
+        self.assertFalse(self.cli(renew=True,success=False,answer=self.other))
+        self.cli('--code')
+        for answer in ('', 'NO', self.other):
+            self.assertFalse(self.cli(renew=True,confirm=answer,answer=self.other,success=False))
+        for args in (['renew'],['renew',self.other]):
+            r=self.pipe(self.script,args,b'REPLACE\r'+self.other.encode()+b'\r',extra={'STOB_INVITATION':self.other})
+            self.assertNotEqual(r.returncode,0)
+        for answer in (self.invitation,'short','sk_'+'live_'+'x'*46):
+            self.assertTrue(self.cli(renew=True,answer=answer,success=False))
+        self.assertTrue(self.cli(renew=True,answer=self.other,cancel=True,success=False))
+        self.expect_files()
+
+    def test_renew_rejects_unsafe_files_and_pending_update(self):
+        self.cli('--code')
+        lock=self.home/'.stob-claude.update'
+        lock.mkdir(mode=0o700)
+        self.assertFalse(self.cli(renew=True,answer=self.other,success=False))
+        lock.rmdir()
+        self.secret.chmod(0o644)
+        self.assertFalse(self.cli(renew=True,answer=self.other,success=False))
+        self.secret.chmod(0o600)
+        outside=self.sandbox/'saved'
+        os.link(self.secret,outside)
+        self.assertFalse(self.cli(renew=True,answer=self.other,success=False))
+        self.secret.unlink()
+        self.secret.symlink_to(outside)
+        self.assertFalse(self.cli(renew=True,answer=self.other,success=False))
+        self.secret.unlink()
+        outside.rename(self.secret)
+        self.wrapper.write_bytes(self.wrapper.read_bytes()+b' ')
+        self.assertFalse(self.cli(renew=True,answer=self.other,success=False))
+        self.assertTrue(self.secret.read_text()==self.invitation)
+
+    def test_renew_interruption_and_external_change_preserve_prior_file(self):
+        self.cli('--code')
+        self.env['RENEW_FAIL']='1'
+        inode=self.secret.stat().st_ino
+        self.assertTrue(self.cli(renew=True,answer=self.other,success=False))
+        self.assertEqual(inode,self.secret.stat().st_ino)
+        self.expect_files()
+        del self.env['RENEW_FAIL']
+        changed=secrets.token_urlsafe(48)
+        self.seen.add(changed)
+        self.assertTrue(self.cli(renew=True,answer=self.other,success=False,
+                                 before_send=lambda:self.secret.write_text(changed)))
+        self.assertTrue(self.secret.read_text()==changed)
+        self.assertFalse((self.home/'.stob-claude.update').exists())
 
     def test_desktop_config_and_runtime_survive_removing_transient_package(self):
         self.desktop_setup()

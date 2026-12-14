@@ -25,6 +25,7 @@ const usage = `Stob.AI onboarding · Node.js 20 or newer
   stob-claude install --codex     Local Codex CLI for this user (requires the codex command)
   stob-claude install --openclaw  OpenClaw on a private Gateway host (requires the openclaw command)
   stob-claude update              Update an unmodified 1.1.2 or 1.2.0 terminal installation in place
+  stob-claude renew               Save a replacement invitation from Stob for this business
   node ~/.stob-claude/bin/stob-claude.cjs billing approve-domains
   node ~/.stob-claude/bin/stob-claude.cjs billing checkout
   stob-claude --help
@@ -80,7 +81,7 @@ function installed() {
   return valid(read(tokenFile, true).toString('utf8'));
 }
 
-async function prompt() {
+async function prompt(label = 'Stob invitation (hidden): ') {
   const input = process.stdin;
   check(input.isTTY && process.stderr.isTTY && !input.isRaw,
         'Use a private interactive terminal. Do not pipe an invitation.');
@@ -89,12 +90,13 @@ async function prompt() {
   input.setRawMode(true);
   try {
     return await new Promise((resolve, reject) => {
-      cancel = () => reject(new SetupError('Installation cancelled.'));
+      cancel = () => reject(new SetupError('Cancelled.'));
       for (const signal of signals) process.once(signal, cancel);
       input.once('end', cancel);
       input.once('error', cancel);
       input.on('data', collect);
-      process.stderr.write('Stob invitation (hidden): ');
+      input.resume();
+      process.stderr.write(label);
       function collect(chunk) {
         for (const b of chunk) {
           if (b === 3 || b === 4) return cancel();
@@ -231,8 +233,13 @@ function sourceBundle() {
   return bundle;
 }
 
-// Exact public 1.1.2 and 1.2.0 bytes. The launcher changes last so integrity checks
-// reject a mixed installation. Never move or stage the private invitation.
+// Exact public release bytes. Only the launcher differs in the first 1.3.0 release.
+// An update never moves or stages the private invitation.
+const original130 = {
+  ...files,
+  'package.json': 'bcd5146a6e29e60d921df2cc3614f4f4d646c5d5b405315849b8bb099f45ecf9',
+  'bin/stob-claude.cjs': 'af7ac53919e06be444747146ebe534e7f9ea7a7e5312b6350b1729d42d331764'
+};
 const supported = [{
   "extension/server/index.js": "6cc02119417fb45d633502f2076872ae8dcd760dc6ef6a189f6d34045138ef6e",
   "extension/manifest.json": "f42a84b436fa184314496f3a6a85214d3714deeef79fea349690b4c16f1539e0",
@@ -246,7 +253,7 @@ const supported = [{
 }];
 const updateDir = path.join(home,'.stob-claude.update');
 const digest = data => createHash('sha256').update(data).digest('hex');
-const updateError = 'Cannot update this installation. Use an unmodified 1.1.2 or 1.2.0 terminal installation or contact Stob.';
+const updateError = 'Use an unmodified 1.1.2, 1.2.0 or 1.3.0 terminal installation or contact Stob.';
 const modeFor = name => name === 'bin/stob-claude.cjs' ? 0o700 : 0o600;
 function updateFile(file,name) {
   check((info(file)?.mode & 0o7777) === modeFor(name), updateError);
@@ -264,16 +271,72 @@ function updateState(bundle) {
   }
   const invitation = digest(valid(updateFile(tokenFile,'invitation').toString('utf8')));
   const bytes = names.map(n => updateFile(path.join(dir,n),n));
-  const current = names.every((n,i) => bytes[i].equals(bundle[n]));
+  const current = names.every((n,i) => bytes[i].equals(bundle[n])) ||
+                  names.every((n,i) => digest(bytes[i]) === original130[n]);
   const previous = supported.find(release => names.every((n,i) => digest(bytes[i]) === release[n]));
   check(current || previous,updateError);
-  return {current,invitation,previous};
+  return {current,invitation,previous,launcher:digest(bytes[names.indexOf('bin/stob-claude.cjs')])};
+}
+
+function checkedBundle() {
+  const bundle = sourceBundle();
+  check(digest(bundle['package.json']) === original130['package.json'] &&
+        JSON.parse(bundle['extension/manifest.json']).version === '1.3.0',updateError);
+  return bundle;
+}
+
+// Never contact the service or mint new credentials. The operator has already
+// issued the replacement. The update lock serializes cooperating writers.
+async function renew() {
+  check(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY,
+        'Use a private interactive terminal to replace your invitation.');
+  const bundle = checkedBundle();
+  const busy = 'A Stob update or recovery folder exists. Contact Stob before retrying.';
+  check(!info(updateDir),busy);
+  const prior = updateState(bundle);
+  const oldFile = info(tokenFile);
+  console.error('This replaces the saved invitation for every Stob terminal connection on this account.');
+  console.error('Continue only with a replacement from Stob for the same business. Press Return to cancel.');
+  check(await prompt('Type REPLACE to continue (hidden): ') === 'REPLACE','Cancelled.');
+  const next = valid(await prompt());
+  check(digest(next) !== prior.invitation,'This invitation is already saved. Request a replacement from Stob.');
+  const changed = 'The installation changed during renewal. Check your settings before retrying.';
+  function unchanged() {
+    directory(home);
+    const state = updateState(bundle);
+    const currentFile = info(tokenFile);
+    check(state.launcher === prior.launcher && state.invitation === prior.invitation &&
+          currentFile.dev === oldFile.dev && currentFile.ino === oldFile.ino,changed);
+  }
+  unchanged();
+  const stage = path.join(updateDir,'invitation-'+fresh());
+  fs.mkdirSync(updateDir,{mode:0o700});
+  let staged = false;
+  try {
+    directory(updateDir,true);
+    const fd = fs.openSync(stage,'wx',0o600);
+    staged = true;
+    try {
+      fs.writeFileSync(fd,next);
+      fs.fsyncSync(fd);
+    } finally { fs.closeSync(fd); }
+    unchanged();
+    directory(updateDir,true);
+    check(updateFile(stage,'invitation').equals(Buffer.from(next)),changed);
+    fs.renameSync(stage,tokenFile);
+    staged = false;
+  } finally {
+    try {
+      if (staged) fs.unlinkSync(stage);
+      fs.rmdirSync(updateDir);
+    } catch { console.error('Contact Stob about the remaining private renewal folder. Do not share its contents.'); }
+  }
+  console.log('Replacement saved locally. Restart each connected app and ask Stob to check your status.');
+  console.log('Stob verifies access on first use. Check the business before entering any details.');
 }
 
 function update() {
-  const bundle = sourceBundle();
-  check(digest(bundle['package.json']) === 'bcd5146a6e29e60d921df2cc3614f4f4d646c5d5b405315849b8bb099f45ecf9' &&
-        JSON.parse(bundle['extension/manifest.json']).version === '1.3.0',updateError);
+  const bundle = checkedBundle();
   const initial = updateState(bundle);
   const busy = 'Another update or recovery folder exists. Check with Stob before retrying.';
   check(!info(updateDir),busy);
@@ -333,16 +396,14 @@ async function install(option) {
   check(!info(updateDir),'A Stob update is pending. Check with Stob before installing.');
   const connect = !option ? desktop() : option === '--code' ? code : register(option.slice(2));
   const current = info(dir);
-  const bundle = sourceBundle();
+  const bundle = checkedBundle();
   const starter = JSON.parse(bundle['extension/manifest.json']).prompts[0].text;
   if (current) {
-    installed();
-    for (const [name,data] of Object.entries(bundle))
-      check(read(path.join(dir,name),true).equals(data), 'A different Stob version is installed. Contact Stob.');
+    check(updateState(bundle).current, 'A different Stob version is installed. Update it before installing.');
   }
   const token = valid(await prompt());
   if (current) {
-    check(installed() === token, 'A different Stob invitation is installed. Contact Stob to change it.');
+    check(installed() === token, 'A different Stob invitation is installed. Use renew for a replacement from Stob.');
     connect();
   } else {
     fs.mkdirSync(dir, {mode:0o700});
@@ -377,9 +438,9 @@ async function main(args) {
   check(Number(process.versions.node.split('.')[0]) >= 20, 'Use Node.js 20 or newer.');
   check(process.platform !== 'win32' && path.isAbsolute(home), 'Use a private macOS or Linux account.');
   directory(home);
-  if (args.length === 1 && args[0] === 'update') {
+  if (args.length === 1 && ['update','renew'].includes(args[0])) {
     process.umask(0o077);
-    return update();
+    return args[0] === 'renew' ? renew() : update();
   }
   if (!args.length && __filename === wrapper) {
     process.env.STOB_INVITATION = installed();

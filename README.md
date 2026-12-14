@@ -2,6 +2,8 @@
 
 **Have your private Stob invitation ready.** Choose your app below, install Stob and [start a private chat](#start-onboarding). Already connected? Ask **“Use Stob to resume my onboarding.”** If you installed version 1.1.2 or 1.2.0 from Terminal, [update it here](#update-a-terminal-installation).
 
+**Access expired?** Request a new invitation from Stob for the same business, then [replace your saved invitation](#replace-your-saved-invitation). Your saved answers and subscription stay in place.
+
 Start with the name your customers know you by. Think of one ideal customer, the problem you solve for them and who should handle replies. You can fill in the rest one question at a time.
 
 You’ll review your outreach plan first, then your subscription price. You can stop at the quote. Setup sends no messages and starts no campaigns.
@@ -74,6 +76,22 @@ The updater keeps your saved invitation in place and leaves your app settings al
 
 The updater accepts unmodified terminal installations of 1.1.2 and 1.2.0. It leaves an existing 1.3.0 installation alone. If you used the Claude Desktop extension file, download the latest extension instead. If the update stops, see [update troubleshooting](./SETUP.md#update-troubleshooting).
 
+## Replace your saved invitation
+
+If you lose an invitation or share it accidentally, ask Stob to revoke it immediately. Once Stob issues a replacement for your business, update each computer or Gateway where you use Stob. Replacing an invitation leaves your account, saved answers and billing unchanged.
+
+**Terminal installations of 1.1.2, 1.2.0 or 1.3.0** share one invitation across the connected apps on the same operating system account. Finish any active requests. From that account, run this once in a private terminal.
+
+```sh
+npx github:StobCommunity/stob-claude renew
+```
+
+1. Check that the replacement belongs to the same business. Type `REPLACE` and press Return to confirm, or press Return alone to cancel.
+2. At **Stob invitation (hidden)** paste the new invitation and press Return. Both prompts hide your typing. This command saves the replacement locally. Only Stob can issue a new invitation.
+3. Restart each connected app and ask **“Use Stob to check my status.”** Stob checks access on first use. Confirm the business before entering any details.
+
+**Claude Desktop extension installations** store access separately. In the Stob extension settings, update **Private Stob invitation**, save and restart Claude. If that field is unavailable, [reinstall the extension](#claude-desktop-without-terminal) with the replacement invitation.
+
 ## Start onboarding
 
 Copy this message into a private chat with your agent. Keep your invitation out of chat.
@@ -141,4 +159,4 @@ python3 -B test-update.py
 python3 build.py
 ```
 
-The update tests read the original 1.1.2 and 1.2.0 files from local Git history. Use a full clone for those tests.
+The renewal and update tests read the original 1.1.2, 1.2.0 and 1.3.0 files from local Git history. Use a full clone for those tests.

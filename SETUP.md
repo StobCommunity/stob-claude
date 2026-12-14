@@ -1,6 +1,6 @@
 # Stob.AI for Codex and OpenClaw
 
-**Already connected?** Open a private chat and say **“Use Stob to resume my onboarding.”** Stob checks your saved answers and continues with the next question. You can use the same invitation without reinstalling.
+**Already connected?** Open a private chat and say **“Use Stob to resume my onboarding.”** Stob checks your saved answers and continues with the next question. If access has expired, [replace your saved invitation](./README.md#replace-your-saved-invitation).
 
 **First time?** Have your private Stob invitation ready, then choose the command for your app. Use Terminal on macOS or Linux with Node.js 20 or later, npm, npx and Git. Check that your agent supports your version of Node.js. The GitHub repository name includes `claude` because all three apps share the same installer.
 
@@ -63,6 +63,18 @@ node ~/.stob-claude/bin/stob-claude.cjs billing checkout
 Read each confirmation before typing `YES`. Press Return to cancel. Keep the link private. Before entering payment details, check that the page uses HTTPS, its domain matches the link from your terminal exactly and the amounts match your quote. If anything differs, close the page and contact Stob.
 
 After checkout, ask **“Use Stob to check my payment status.”** If payment remains unverified, contact Stob before trying again. These tools cannot start a campaign.
+
+## Replacing access
+
+Request a replacement invitation from Stob for the same business. If the previous invitation was lost or shared, ask Stob to revoke it immediately. Finish active requests, then run the following once per installation in a private terminal. Use the account that runs Codex or the OpenClaw Gateway.
+
+```sh
+npx github:StobCommunity/stob-claude renew
+```
+
+Type `REPLACE` and press Return to confirm. Enter the replacement only at **Stob invitation (hidden)**. Both prompts hide your typing. The command changes the local invitation across all terminal connections under that operating system account. Your answers, subscription and app registrations stay in place.
+
+Restart the connected apps or have the Gateway owner restart the Stob connection. Open a new private conversation and ask **“Use Stob to check my status.”** Confirm the correct business before continuing. If the command reports a recovery folder, stop and contact Stob. Keep the folder and its contents private.
 
 ## Update troubleshooting
 
