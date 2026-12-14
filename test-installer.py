@@ -28,6 +28,11 @@ import unittest
 HERE = Path(__file__).resolve().parent
 NODE = Path(shutil.which('node')).resolve()
 PROMPT = b'Stob invitation (hidden)'
+CHAT_LABEL = b'Copy and paste this into your private chat with '
+CHAT_PROMPT = (b'Use Stob to onboard my business. Ask me one question at a time, '
+               b'configure my outreach strategy and show me my subscription price before requesting payment.')
+CLIENTS = {(): b'Claude Desktop', ('--code',): b'Claude Code',
+           ('--codex',): b'Codex', ('--openclaw',): b'OpenClaw'}
 FILE = Path('bin/stob-claude.cjs')
 FILES = (FILE, Path('extension/manifest.json'), Path('extension/server/index.js'), Path('package.json'))
 TEST_HTTPS = r"""
@@ -180,6 +185,18 @@ class Installer(unittest.TestCase):
             for s in (self.invitation, self.other, 'private-cli-marker', *self.seen):
                 self.assertFalse(s.encode() in raw,'Sensitive input or raw subprocess output was echoed')
 
+    def check_chat_prompt(self,output,client=None):
+        if client is None:
+            self.assertNotIn(CHAT_LABEL,output)
+            self.assertNotIn(CHAT_PROMPT,output)
+            return
+        self.assertEqual(output.count(CHAT_LABEL),1)
+        self.assertEqual(output.count(CHAT_PROMPT),1)
+        label=CHAT_LABEL+client
+        self.assertIn(label,output)
+        lines=[line for line in output.partition(label)[2].splitlines()[1:] if line]
+        self.assertEqual(lines[:1],[CHAT_PROMPT])
+
     def cli(self,*args,answer=None,success=True,cancel=False,before_send=None,billing=False):
         """Use a real TTY. Realistic billing confirmations contain no secrets."""
         if billing:self.assertIn(answer,('YES',''))
@@ -231,6 +248,7 @@ class Installer(unittest.TestCase):
         self.assertIsNotNone(status,'Prompt or TTY process did not terminate in time')
         self.assertEqual(status==0,success,'Unexpected installer result: '+out.decode(errors='replace')[:300])
         if success:self.assertTrue(sent,'No secure prompt received')
+        self.check_chat_prompt(out,CLIENTS[args] if success and not billing else None)
         if billing:return bytes(out)
         self.assertFalse((self.home/'mock-requests').exists(),'Installation must not contact the service')
         return sent
@@ -240,6 +258,8 @@ class Installer(unittest.TestCase):
                            input=data,capture_output=True,cwd=self.sandbox,
                            env=self.env|(extra or {}),timeout=6)
         self.verify_absent(run.stdout,run.stderr)
+        if run.returncode:
+            self.check_chat_prompt(run.stdout+run.stderr)
         return run
 
     def expect_files(self):
@@ -330,10 +350,18 @@ class Installer(unittest.TestCase):
             self.cli(answer=bad,success=False)
             self.assertFalse(self.root.exists() or self.config.exists())
 
+    def test_private_chat_prompt_for_each_client_after_registration(self):
+        self.desktop_setup()
+        for args,client in CLIENTS.items():
+            with self.subTest(client=client):
+                self.cli(*args)
+
     def test_ctrl_c_cancels_without_changes(self):
         self.desktop_setup()
-        self.assertTrue(self.cli(cancel=True,success=False))
-        self.assertFalse(self.root.exists() or self.config.exists())
+        for args,client in CLIENTS.items():
+            with self.subTest(client=client):
+                self.assertTrue(self.cli(*args,cancel=True,success=False))
+                self.assertFalse(self.root.exists() or self.config.exists())
 
     def test_desktop_config_and_runtime_survive_removing_transient_package(self):
         self.desktop_setup()

@@ -4,7 +4,7 @@
 const https = require('node:https');
 const {randomUUID} = require('node:crypto');
 const {TextDecoder,isDeepStrictEqual} = require('node:util');
-const {tools: catalog, name, version} = require('../manifest.json');
+const {tools: catalog, name, version, prompts: [starter]} = require('../manifest.json');
 const invitation = process.env.STOB_INVITATION || '';
 delete process.env.STOB_INVITATION;
 const versions = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -325,9 +325,18 @@ function dispatch(msg) {
     formMode = params.protocolVersion === '2025-11-25';
     phase='starting';
     return respond({protocolVersion:versions.includes(params.protocolVersion) ? params.protocolVersion : versions[0],
-      capabilities:{tools:{listChanged:false}}, serverInfo:{name,version},instructions});
+      capabilities:{tools:{listChanged:false},prompts:{listChanged:false}}, serverInfo:{name,version},instructions});
   }
   if (phase !== 'ready') return error(id,-32002,'Finish initialization first');
+  if (method === 'prompts/list')
+    return respond({prompts:[{name:starter.name,description:starter.description,arguments:[]}]});
+  if (method === 'prompts/get') {
+    if (params?.name !== starter.name || (Object.hasOwn(params,'arguments') &&
+        (!object(params.arguments) || Object.keys(params.arguments).length)))
+      return error(id,-32602,'Choose start_onboarding with no arguments.');
+    return respond({description:starter.description,
+      messages:[{role:'user',content:{type:'text',text:starter.text}}]});
+  }
   if (method === 'tools/list') return respond({tools});
   if (method !== 'tools/call') return error(id,-32601,'Method not found');
   if (!object(params) || typeof params.name !== 'string' || !Object.hasOwn(fields,params.name))

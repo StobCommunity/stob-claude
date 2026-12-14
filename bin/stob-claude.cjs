@@ -15,8 +15,8 @@ const wrapper = path.join(dir, 'bin/stob-claude.cjs');
 const tokenFile = path.join(dir, 'invitation');
 const packageDir = path.dirname(__dirname);
 const files = {
-  'extension/server/index.js': '3b47f7a829ba48657388007e691e0b52d21db135ecde0cca176dc8aedbc0fd79',
-  'extension/manifest.json': 'e9c35e628a3111c50b2724ace4bf0f6780d90beb406d174bf607816434a5a03d'
+  'extension/server/index.js': '6cc02119417fb45d633502f2076872ae8dcd760dc6ef6a189f6d34045138ef6e',
+  'extension/manifest.json': 'f42a84b436fa184314496f3a6a85214d3714deeef79fea349690b4c16f1539e0'
 };
 const subdirs = ['bin', 'extension', 'extension/server'];
 const usage = `Stob.AI onboarding · Node.js 20 or newer
@@ -227,6 +227,7 @@ async function install(option) {
     bundle[name] = fs.readFileSync(path.join(packageDir, name));
     verify(name, bundle[name]);
   }
+  const starter = JSON.parse(bundle['extension/manifest.json']).prompts[0].text;
   if (current) {
     installed();
     for (const [name,data] of Object.entries(bundle))
@@ -249,10 +250,16 @@ async function install(option) {
       throw error;
     }
   }
-  const next = option === '--codex' ? 'Start a new Codex session and check /mcp.' :
-    option === '--openclaw' ? 'Run openclaw mcp doctor stob and open a new private session.' :
-    'Restart Claude to use the onboarding tools.';
-  console.log('Stob.AI installed locally. ' + next + ' Service access is unverified.');
+  const [client, next] = {
+    desktop: ['Claude Desktop', 'Reopen Claude Desktop and start a new chat.'],
+    '--code': ['Claude Code', 'Start a new Claude Code session and check /mcp for stob.'],
+    '--codex': ['Codex', 'Start a new Codex session and check /mcp for stob.'],
+    '--openclaw': ['OpenClaw', 'Run openclaw mcp doctor stob and start a new private session.']
+  }[option || 'desktop'];
+  console.log('Stob.AI installed locally for ' + client + '. ' + next);
+  console.log('Stob checks your invitation on first use. Keep the invitation out of chat.');
+  console.log('\nCopy and paste this into your private chat with ' + client + '.\n');
+  console.log(starter + '\n');
 }
 
 async function main(args) {

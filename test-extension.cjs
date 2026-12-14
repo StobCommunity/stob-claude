@@ -205,6 +205,7 @@ if(process.argv[2]==='--offline-child'){
       if(scenario==='preInit')failure(await send(call('status')));
       const start=await send(rpc('initialize',decision?{...init,capabilities:{elicitation:{}}}:init,1));
       assert.ok(start.result?.capabilities?.tools);
+      assert.deepEqual(start.result.capabilities.prompts,{listChanged:false});
       assert.equal(start.result.protocolVersion,init.protocolVersion);
       await send(rpc('notifications/initialized'));
       for(const request of messages) answers.push(await send(request));
@@ -240,6 +241,30 @@ if(process.argv[2]==='--offline-child'){
     assert.equal(path.resolve(directory,m.server.entry_point),entry);
     assert.equal(m.server.mcp_config.env.STOB_INVITATION,'${user_config.invitation}');
     assert.ok(!JSON.stringify(m.server.mcp_config.args).includes('invitation'));
+  });
+  test('onboarding prompt is identical in the extension, guides and MCP without contacting Stob',async()=>{
+    const m=JSON.parse(fs.readFileSync(path.join(directory,'manifest.json'),'utf8'));
+    const starter='Use Stob to onboard my business. Ask me one question at a time, configure my outreach strategy and show me my subscription price before requesting payment.';
+    assert.equal(m.prompts.length,1);
+    assert.equal(m.prompts[0].text,starter);
+    assert.ok(m.long_description.includes(starter));
+    for (const file of ['README.md','SETUP.md'])
+      assert.ok(fs.readFileSync(path.join(__dirname,file),'utf8').includes('> '+starter));
+    const name='start_onboarding';
+    const {answers,audit,forms}=await run([rpc('prompts/list',{},1),rpc('prompts/get',{name},2),
+      rpc('prompts/get',{name,arguments:{}},3)],'ok',null);
+    assert.deepEqual(answers[0].result.prompts,[{name,description:m.prompts[0].description,arguments:[]}]);
+    for(const response of answers.slice(1))
+      assert.deepEqual(response.result.messages,[{role:'user',content:{type:'text',text:starter}}]);
+    assert.deepEqual(audit,[]);
+    assert.deepEqual(forms,[]);
+  });
+  test('unknown prompts and arguments are rejected locally',async()=>{
+    const {answers,audit}=await run([rpc('prompts/get',{name:'checkout'},1),
+      rpc('prompts/get',{name:'start_onboarding',arguments:{extra:'ignored'}},2),
+      rpc('prompts/get',null,3)]);
+    for(const response of answers)assert.equal(response.error.code,-32602);
+    assert.deepEqual(audit,[]);
   });
   test('initialize and discovery are offline and expose exactly five tools',async()=>{
     const {answers,audit}=await run([rpc('tools/list',{},1),rpc('ping',{},1)]);

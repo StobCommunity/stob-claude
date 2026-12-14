@@ -28,7 +28,9 @@ Use a version with `openclaw mcp status --json` and support for `--no-probe` and
 
 ## First conversation
 
-> Use Stob to check my onboarding status. Ask one question at a time. Ask about LinkedIn and new domains. Show the recurring price and any one-time charges separately. Stop at the quote.
+Once installation succeeds, copy the message shown in Terminal into a new private chat with Codex or OpenClaw.
+
+> Use Stob to onboard my business. Ask me one question at a time, configure my outreach strategy and show me my subscription price before requesting payment.
 
 The first successful status check confirms access to the business. Installation checks the local setup only. For new domains, wait for Stob to confirm availability and prices.
 

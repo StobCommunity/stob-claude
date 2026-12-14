@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "stob-onboarding",
   "display_name": "Stob.AI Onboarding",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Set up one business, review your quote and request a private Stripe Checkout link.",
-  "long_description": "Enter your private Stob.AI invitation in settings. Your confirmed answers go to api.stob.ai. Choose email only or add LinkedIn. You can stop at the quote. In enabled workspaces, approve any priced domains separately and confirm your quote before requesting a Stripe link. You pay directly on Stripe. These tools cannot buy services or start campaigns.",
+  "long_description": "After setup, open a private Claude chat and paste this message.\n\nUse Stob to onboard my business. Ask me one question at a time, configure my outreach strategy and show me my subscription price before requesting payment.\n\nKeep your invitation in settings. Your confirmed answers go to api.stob.ai. Choose email only or add LinkedIn. You can stop at the quote. Approve any priced domains separately and confirm your quote before requesting a Stripe link. You pay directly on Stripe. These tools cannot buy services or start campaigns.",
   "author": { "name": "Stob.AI" },
   "homepage": "https://stob.ai",
   "server": {
@@ -20,12 +20,19 @@
     "invitation": {
       "type": "string",
       "title": "Private Stob invitation",
-      "description": "Enter the invitation for one business here. Keep it out of chat.",
+      "description": "Enter your invitation here and keep it out of chat. Once enabled, paste the onboarding message from the extension description into a private Claude chat.",
       "sensitive": true,
       "required": true
     }
   },
   "compatibility": { "runtimes": { "node": ">=18.0.0" } },
+  "prompts": [
+    {
+      "name": "start_onboarding",
+      "description": "Start Stob onboarding and review your outreach strategy and subscription price.",
+      "text": "Use Stob to onboard my business. Ask me one question at a time, configure my outreach strategy and show me my subscription price before requesting payment."
+    }
+  ],
   "tools": [
     { "name": "status", "description": "Check your onboarding progress and outstanding questions." },
     { "name": "onboard", "description": "Save confirmed answers for your business." },

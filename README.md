@@ -52,12 +52,15 @@ See the [Codex and OpenClaw instructions](./SETUP.md) to check the connection an
 2. In Claude Desktop, open **Settings → Desktop app**. Select **Manage** beside **Extensions**. In the older layout, open **Settings → Extensions**.
 3. Under **Advanced settings → Extension Developer**, choose **Install Extension…** and select the downloaded file.
 4. Enter the invitation in **Private Stob invitation**. Save and enable the extension.
+5. Open a private Claude chat and paste the message below. You can also find it in the extension description.
 
-## Start your interview
+## Start onboarding
 
-Open a private conversation and paste this message.
+After a successful installation, Terminal shows the message below. Copy it into a new private chat with your agent. Keep your invitation out of chat.
 
-> Use Stob to start my onboarding. Check my progress and ask one question at a time. Ask if I want LinkedIn and whether I need new domains. Show me the monthly price and any one-time costs separately. Stop at the quote.
+> Use Stob to onboard my business. Ask me one question at a time, configure my outreach strategy and show me my subscription price before requesting payment.
+
+If your app lists MCP prompts, you can select `start_onboarding` to get the same message.
 
 Come back later and say **“Use Stob to resume my onboarding.”** The same invitation connects you to the same business.
 
