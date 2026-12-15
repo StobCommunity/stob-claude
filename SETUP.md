@@ -11,7 +11,7 @@ If npm asks for permission to download the code, check that it names `StobCommun
 Run this from a private terminal on the computer where you use the `codex` command.
 
 ```sh
-npx github:StobCommunity/stob-claude install --codex
+npx github:StobCommunity/stob-claude#7b0424d88639800a0084cc08e2c391d7dbc2b712 install --codex
 ```
 
 Start a new Codex session and type `/mcp`. Look for `stob`. To check the registration from Terminal, run `codex mcp get stob`. This uses your local Codex user configuration. A cloud session on another machine needs its own connection.
@@ -21,7 +21,7 @@ Start a new Codex session and type `/mcp`. Look for `stob`. To check the registr
 Run this **on the Gateway machine, as the user that runs OpenClaw**, in the environment for the intended Gateway. Use a private Gateway dedicated to this business. Other eligible agents and sessions on the same Gateway can access configured tools.
 
 ```sh
-npx github:StobCommunity/stob-claude install --openclaw
+npx github:StobCommunity/stob-claude#7b0424d88639800a0084cc08e2c391d7dbc2b712 install --openclaw
 ```
 
 Run `openclaw mcp doctor stob` to check the configuration. Start a new private conversation. The installer leaves the Gateway running and skips the startup probe. It requests per-call prompts for OpenClaw's Codex runtime. Other runtimes apply their own tool policies.
@@ -94,7 +94,7 @@ Press Return without typing to leave the review unchanged. Cancellation carries 
 Request a replacement invitation from Stob for the same business. If the previous invitation was lost or shared, ask Stob to revoke it immediately. Finish active requests, then run the following once per installation in a private terminal. Use the account that runs Codex or the OpenClaw Gateway.
 
 ```sh
-npx github:StobCommunity/stob-claude renew
+npx github:StobCommunity/stob-claude#7b0424d88639800a0084cc08e2c391d7dbc2b712 renew
 ```
 
 Type `REPLACE` and press Return to confirm. Enter the replacement only at **Stob invitation (hidden)**. Both prompts hide your typing. The command changes the local invitation across all terminal connections under that operating system account. Your answers, subscription and app registrations stay in place.
@@ -106,7 +106,7 @@ Restart the connected apps or have the Gateway owner restart the Stob connection
 To [update a 1.1.2, 1.2.0 or 1.3.0 terminal installation](./README.md#update-a-terminal-installation), use the same machine and operating system account as before. For OpenClaw this means the Gateway host. Finish any active Stob requests, then run this in Terminal.
 
 ```sh
-npx github:StobCommunity/stob-claude update
+npx github:StobCommunity/stob-claude#7b0424d88639800a0084cc08e2c391d7dbc2b712 update
 ```
 
 The command checks the installed files and permissions. It keeps your invitation on your computer and makes no changes to your app registrations. Open a new session after a successful update.
