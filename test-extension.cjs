@@ -41,7 +41,7 @@ function quote(revision, linkedin) {
     linkedin, monthly_cents:cents, initial_cents:cents, setup_cents:0,
     domains:[], domains_approved:true, new_domains:0, linkedin_senders:Number(linkedin),
     inboxes:20, prospecting_credit_target:4000, expires_at:Math.floor(Date.now()/1000)+3600,
-    terms:'USD monthly subscription. All supplier work requires separate approval.',
+    terms:'USD monthly subscription. All supplier work requires separate approval. Each inbox warms up for 14 full days before email outreach can begin. The earliest you could see email results is week 3 from the start of warm-up. Results are not guaranteed.',
   };
 }
 
@@ -279,6 +279,10 @@ if(process.argv[2]==='--offline-child'){
       if(scenario==='preInit')failure(await send(call('status')));
       const start=await send(rpc('initialize',decision?{...init,capabilities:{elicitation:{}}}:init,1));
       assert.ok(start.result?.capabilities?.tools);
+      assert.equal(start.result.serverInfo.version,'1.6.0');
+      assert.match(start.result.instructions,/14 full days.*week 3.*not guaranteed/);
+      assert.match(start.result.instructions,/Preserve exact original wording/);
+      assert.match(start.result.instructions,/three-day gap/);
       assert.deepEqual(start.result.capabilities.prompts,{listChanged:false});
       assert.equal(start.result.protocolVersion,init.protocolVersion);
       await send(rpc('notifications/initialized'));
@@ -351,6 +355,37 @@ if(process.argv[2]==='--offline-child'){
     assert.equal(tools.find(t=>t.name==='connect_crm').annotations.readOnlyHint,false);
     for(const tool of tools)assert.ok(!/invitation|access_token|api_key/.test(JSON.stringify(tool.inputSchema)));
     assert.deepEqual(answers[1].result,{});
+  });
+  test('own copy, whitespace, CTA and sign-off survive onboarding exactly',async()=>{
+    const original='Hi {{firstName}},\n\nCould we save you time?\n\nBest regards,\nSam\n';
+    const followup='A follow up email as promised.\n\nBest regards,\nSam';
+    const subject='Our follow up email ';
+    for (const fields of [{'routes.0.original':original,'routes.0.subject':subject,'routes.0.followup':followup},
+                           {routes:[{original,subject,followup}]}]) {
+      const answers={...basic,'business.copychoice':'My own messages','business.emailgap':'3',...fields};
+      const r=await run([call('onboard',{expected_revision:0,answers})]);
+      success(r.answers[0]);
+      assert.deepEqual(r.audit,[{ok:true,path:'/v1/onboard',body:{expected_revision:0,answers}}]);
+    }
+  });
+  test('bank choices and independent channel gaps reach onboarding unchanged',async()=>{
+    for (const angle of ['Saving money','Speed','Either','Other']) {
+      const answers={...basic,linkedin:true,'business.copychoice':'Stob message bank',
+        'business.angle':angle,'business.emailgap':'1','business.linkedingap':'100'};
+      const r=await run([call('onboard',{expected_revision:0,answers})]);
+      success(r.answers[0]);
+      assert.deepEqual(r.audit[0].body.answers,answers);
+    }
+  });
+  test('invalid or untrusted message choices and gaps never reach the API',async()=>{
+    const invalid=[{'business.copychoice':'rewrite'},{'business.angle':'invent'},
+      {'routes.0.subject':'subject\nBcc: another'},{routes:[{subject:'subject\nbody'}]},
+      {'routes.0.original':fakeKey},{'routes.0.original':'x '.repeat(751)},{'routes.0.followup':token}];
+    for (const key of ['business.emailgap','business.linkedingap'])
+      for (const v of ['0','-1','03',' 3','101','3.5',3,true]) invalid.push({[key]:v});
+    const r=await run(invalid.map(answers=>call('onboard',{expected_revision:0,answers})));
+    for (const packet of r.answers) failure(packet);
+    assert.deepEqual(r.audit,[]);
   });
   test('status before initialization cannot touch the service',async()=>{
     const {audit}=await run([],'preInit');
@@ -535,6 +570,8 @@ if(process.argv[2]==='--offline-child'){
     assert.match(forms[1].message,/US\$352\.00/);
     assert.match(forms[1].message,/US\$319\.00 per month/);
     assert.match(forms[1].message,/TEST/);
+    assert.match(forms[1].message,/14 full days.*week 3.*not guaranteed/);
+    assert.doesNotMatch(forms[0].message,/14 full days/);
   });
   test('reconciliation rejects changed or unapproved domains',async()=>{
     for(const scenario of ['modeSwitch','unconfirmed']){
@@ -572,6 +609,7 @@ if(process.argv[2]==='--offline-child'){
       assert.deepEqual(forms[0].requestedSchema.required,['accept_quote','accept_notice']);
       assert.match(forms[0].message,/5 days \(120 hours\)/);
       assert.match(forms[0].message,/reminder/);
+      assert.equal(forms[0].message.split('14 full days').length,2);
       assert.match(forms[0].message,/one final monthly renewal of US\$319\.00/);
       assert.match(forms[0].message,/withdraw permission/);
       if (decision.accept_quote===true&&decision.accept_notice===true&&!decision.extra){
@@ -609,7 +647,7 @@ if(process.argv[2]==='--offline-child'){
   test('unsupported cancellation host suggests private fallback and never starts a write',async()=>{
     const {answers,audit,forms}=await run([cancel()]);
     failure(answers[0]);assert.deepEqual(forms,[]);assert.deepEqual(audit,[]);
-    assert.ok(answers[0].result.content[0].text.includes('node ~/.stob-claude/bin/stob-claude.cjs billing cancel'));
+    assert.ok(answers[0].result.content[0].text.includes('node ~/.stob-cli/bin/stob-cli.cjs billing cancel'));
   });
   test('timely cancellation or withdrawal is a single explicit action',async()=>{
     for(const choice of [end,withdraw]){

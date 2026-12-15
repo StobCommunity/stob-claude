@@ -1,6 +1,6 @@
-# Stob.AI for Claude, Codex and OpenClaw
+# Stob Core CLI for Codex, OpenClaw and Claude
 
-**Have your private Stob invitation ready.** Choose your app below, install Stob and [start a private chat](#start-onboarding). Already connected? Ask **“Use Stob to resume my onboarding.”** If you installed version 1.1.2, 1.2.0 or 1.3.0 from Terminal, [update it here](#update-a-terminal-installation).
+**Have your private Stob invitation ready.** Choose your app below, install Stob and [start a private chat](#start-onboarding). Already connected? Ask **“Use Stob to resume my onboarding.”** If you installed version 1.1.2, 1.2.0, 1.3.0 or 1.5.0 from Terminal, [update it here](#update-a-terminal-installation).
 
 **Checking your renewal?** Ask **“Use Stob to show my subscription, cancellation deadline and paid-through date.”** See [how to cancel](#check-or-cancel-your-subscription).
 
@@ -8,22 +8,24 @@
 
 Start with the name your customers know you by. Think of one ideal customer, the problem you solve for them and who should handle replies. You can fill in the rest one question at a time.
 
+**Allow two weeks for email warm-up.** Each inbox warms up for 14 full days before email outreach can begin. The earliest you could see email results is week 3 from the start of warm-up. Results are not guaranteed.
+
 You’ll review your outreach plan first, then your subscription price. You can stop at the quote. Setup sends no messages and starts no campaigns.
 
-**[Download the Claude Desktop extension](https://github.com/StobCommunity/stob-claude/raw/refs/heads/main/Stob-AI.mcpb)** · [Verify the extension](./SHA256SUMS)
+**[Download the Claude Desktop extension](https://github.com/StobCommunity/stob-cli/raw/refs/heads/main/Stob-AI.mcpb)** · [Verify the extension](./SHA256SUMS)
 
 ## Install with one command
 
 Choose **one** method. [Claude Desktop can also use the extension without Terminal](#claude-desktop-without-terminal).
 
-For the commands below, use Node.js 20 or later, npm with npx, and Git. Run the command for your app in Terminal. If npm asks you to confirm the download, check that the repository is **StobCommunity/stob-claude**. Paste your invitation only at **Stob invitation (hidden)** and press Return. Nothing appears while you type.
+For the commands below, use Node.js 20 or later, npm with npx, and Git. Run the command for your app in Terminal. If npm asks you to confirm the download, check that the repository is **StobCommunity/stob-cli**. Paste your invitation only at **Stob invitation (hidden)** and press Return. Nothing appears while you type.
 
 ### Claude Desktop on Mac
 
 Open Claude Desktop at least once, then quit it with Command-Q. Run this in Terminal.
 
 ```sh
-npx github:StobCommunity/stob-claude install
+npx github:StobCommunity/stob-cli install
 ```
 
 Reopen Claude Desktop.
@@ -33,7 +35,7 @@ Reopen Claude Desktop.
 With the `claude` command available, run this in Terminal.
 
 ```sh
-npx github:StobCommunity/stob-claude install --code
+npx github:StobCommunity/stob-cli install --code
 ```
 
 Start a new Claude Code session. Use `/mcp` to check that `stob` is connected.
@@ -43,7 +45,7 @@ Start a new Claude Code session. Use `/mcp` to check that `stob` is connected.
 Run this command on the computer where you use Codex.
 
 ```sh
-npx github:StobCommunity/stob-claude install --codex
+npx github:StobCommunity/stob-cli install --codex
 ```
 
 Start a new Codex session. Type `/mcp` and look for `stob`.
@@ -53,14 +55,14 @@ Start a new Codex session. Type `/mcp` and look for `stob`.
 Run this from a private Gateway dedicated to your business, as the Gateway user. Other authorised agents on that Gateway may also use the tools.
 
 ```sh
-npx github:StobCommunity/stob-claude install --openclaw
+npx github:StobCommunity/stob-cli install --openclaw
 ```
 
 Run `openclaw mcp doctor stob` and open a new private conversation. See the [Codex and OpenClaw instructions](./SETUP.md) for supported settings.
 
 ### Claude Desktop without Terminal
 
-1. Download [Stob-AI.mcpb](https://github.com/StobCommunity/stob-claude/raw/refs/heads/main/Stob-AI.mcpb). Leave the file intact.
+1. Download [Stob-AI.mcpb](https://github.com/StobCommunity/stob-cli/raw/refs/heads/main/Stob-AI.mcpb). Leave the file intact.
 2. In Claude Desktop, open **Settings → Desktop app**. Select **Manage** beside **Extensions**. In the older layout, open **Settings → Extensions**.
 3. Under **Advanced settings → Extension Developer**, choose **Install Extension…** and select the downloaded file.
 4. Enter the invitation in **Private Stob invitation**. Save and enable the extension.
@@ -68,24 +70,24 @@ Run `openclaw mcp doctor stob` and open a new private conversation. See the [Cod
 
 ## Update a terminal installation
 
-If you used a terminal command to install Stob **1.1.2, 1.2.0 or 1.3.0**, finish any open Stob requests. On the same computer, under the same account, run this once for all your connected apps.
+If you used a terminal command to install Stob **1.1.2, 1.2.0, 1.3.0 or 1.5.0**, finish any open Stob requests. On the same computer, under the same account, run this once for all your connected apps.
 
 ```sh
-npx github:StobCommunity/stob-claude update
+npx github:StobCommunity/stob-cli update
 ```
 
 The updater keeps your saved invitation in place and leaves your app settings alone. It never asks you to paste your invitation. Restart your app or open a new agent session, then ask **“Use Stob to resume my onboarding.”**
 
-The updater accepts unmodified terminal installations of 1.1.2, 1.2.0 and both releases of 1.3.0. It leaves an existing 1.5.0 installation alone. If you used the Claude Desktop extension file, download the latest extension instead. If the update stops, see [update troubleshooting](./SETUP.md#update-troubleshooting).
+The updater accepts unmodified terminal installations of 1.1.2, 1.2.0, both releases of 1.3.0 and 1.5.0. It leaves an existing 1.6.0 installation alone. If you used the Claude Desktop extension file, download the latest extension instead. If the update stops, see [update troubleshooting](./SETUP.md#update-troubleshooting).
 
 ## Replace your saved invitation
 
 If you lose an invitation or share it accidentally, ask Stob to revoke it immediately. Once Stob issues a replacement for your business, update each computer or Gateway where you use Stob. Replacing an invitation leaves your account, saved answers and billing unchanged.
 
-**Terminal installations of 1.1.2, 1.2.0, 1.3.0 or 1.5.0** share one invitation across the connected apps on the same operating system account. Finish any active requests. From that account, run this once in a private terminal.
+**Terminal installations of 1.1.2, 1.2.0, 1.3.0, 1.5.0 or 1.6.0** share one invitation across the connected apps on the same operating system account. Finish any active requests. From that account, run this once in a private terminal.
 
 ```sh
-npx github:StobCommunity/stob-claude renew
+npx github:StobCommunity/stob-cli renew
 ```
 
 1. Check that the replacement belongs to the same business. Type `REPLACE` and press Return to confirm, or press Return alone to cancel.
@@ -107,8 +109,9 @@ The installer also prints this message. If your app lists MCP prompts, select `s
 ## Review your plan and price
 
 1. **Choose who to reach.** Describe the companies and roles you want, who to exclude and what should trigger an introduction. For example, a venue announcing a conference might be a reason to contact its events director.
-2. **Check your strategy.** Review which offer to lead with, who sends the message, when to follow up and who receives replies. Correct any details before asking for your quote.
-3. **Review your quote.** Check the first payment and the monthly renewal separately. If you request new domains, Stob.AI checks availability and pricing before your quote is ready.
+2. **Choose your messages.** Choose your own proven wording or a draft from the Stob message bank. Keep approved subject lines, calls to action and signatures intact. You can change the recommended three-day gap between follow-ups.
+3. **Check your strategy.** Review which offer to lead with, who sends the message, when to follow up and who receives replies. Correct any details before asking for your quote.
+4. **Review your quote.** Check the first payment and the monthly renewal separately. If you request new domains, Stob.AI checks availability and pricing before your quote is ready.
 
 | Plan | Monthly price |
 | --- | ---: |
@@ -129,7 +132,7 @@ Creating a link grants no access. You decide whether to consent in your browser.
 
 ## Optional billing
 
-Checkout is available only for enabled businesses. **TEST** makes no real charge. **Completing LIVE checkout starts a monthly subscription that renews automatically.** Check your business name, plan, first payment, renewal price and terms before continuing.
+Checkout is available only for enabled businesses. **TEST** makes no real charge. **Completing LIVE checkout starts a monthly subscription that renews automatically.** Billing can start before inboxes are ready. Each inbox warms up for 14 full days before email outreach can begin. The earliest you could see email results is week 3 from the start of warm-up. Results are not guaranteed. Check your business name, plan, first payment, renewal price and terms before continuing.
 
 1. If you requested domains, ask **“Use Stob to review my domain prices for approval.”** Confirm the exact names and one-time costs in the form. This records your approval only.
 2. When you're ready, ask **“Use Stob to review this quote and request a private checkout link.”** Confirm the initial and recurring amounts. For new business terms, explicitly accept the five-day notice period too. A link request makes no charge.
@@ -162,7 +165,7 @@ If your app cannot show the form, follow the [private terminal instructions](./S
 
 Enter your invitation only in the extension settings or the hidden installer prompt. Never paste it into chat, a command, a support ticket or a GitHub issue. Request a replacement from Stob.AI if you share it by accident.
 
-The terminal installer stores the invitation in a plaintext file accessible to your operating system account at `~/.stob-claude/invitation`. Software running under the same account may read it. Use a separate operating system account for each business. The desktop installer preserves existing server entries and backs up a pre-existing configuration before changing it. Claude Code registration uses your user scope. Installation does not check your invitation with Stob.
+The terminal installer stores the invitation in a plaintext file accessible to your operating system account at `~/.stob-cli/invitation` (upgrades keep the original location). Software running under the same account may read it. Use a separate operating system account for each business. The desktop installer preserves existing server entries and backs up a pre-existing configuration before changing it. Claude Code registration uses your user scope. Installation does not check your invitation with Stob.
 
 When you use the tools, your details and confirmed answers go to `api.stob.ai` over HTTPS. Your agent receives your progress and quote. Private sign-in and checkout links requested through your agent appear in that conversation. Keep them out of shared messages and support tickets. Keep passwords, contact lists, card details and API keys out of the interview. If access fails, ask Stob.AI to check your invitation. Managed accounts may require administrator approval.
 
@@ -170,7 +173,7 @@ When you use the tools, your details and confirmed answers go to `api.stob.ai` o
 
 ## Source and checks
 
-The [terminal installer](./bin/stob-claude.cjs) and the extension run the same [local MCP process](./extension/server/index.js). It uses stdio and supports nine authenticated API operations where enabled. The extension includes only the server and [manifest](./extension/manifest.json). The command downloads this repository from GitHub.
+The [terminal installer](./bin/stob-cli.cjs) and the extension run the same [local MCP process](./extension/server/index.js). It uses stdio and supports nine authenticated API operations where enabled. The extension includes only the server and [manifest](./extension/manifest.json). The command downloads this repository from GitHub.
 
 Developers can run the checks using Node.js 22 or later and Python 3.11 or later on macOS or Linux. Customers can skip this step.
 
@@ -181,4 +184,4 @@ python3 -B test-update.py
 python3 build.py
 ```
 
-The renewal and update tests read the original 1.1.2, 1.2.0 and both 1.3.0 releases from local Git history. Use a full clone for those tests.
+The renewal and update tests read the original 1.1.2, 1.2.0, both 1.3.0 releases and 1.5.0 from local Git history. Use a full clone for those tests.

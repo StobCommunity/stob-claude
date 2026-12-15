@@ -14,7 +14,10 @@ assert manifest['user_config']['invitation']['sensitive'] is True
 assert manifest['server']['mcp_config']['env'] == {'STOB_INVITATION':'${user_config.invitation}'}
 assert [x['name'] for x in manifest['tools']] == ['status','onboard','quote','approve_domains','checkout','connect_crm','crm_status','subscription','cancel_subscription']
 assert manifest['version'] == json.loads((root/'package.json').read_text())['version']
-installer = (root/'bin/stob-claude.cjs').read_text()
+installer = (root/'bin/stob-cli.cjs').read_text()
+package = json.loads((root/'package.json').read_text())
+assert package['name'] == 'stob-cli' and package['bin'] == {'stob-cli':'bin/stob-cli.cjs'}
+assert sha256((root/'package.json').read_bytes()).hexdigest() in installer
 for filename in files:
     digest = sha256((src/filename).read_bytes()).hexdigest()
     assert f"'extension/{filename}': '{digest}'" in installer, 'Installer hash mismatch'

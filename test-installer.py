@@ -35,7 +35,7 @@ CHAT_PROMPT = (b'Use Stob to onboard my business. Ask me one question at a time,
                b'configure my outreach strategy and show me my subscription price before requesting payment.')
 CLIENTS = {(): b'Claude Desktop', ('--code',): b'Claude Code',
            ('--codex',): b'Codex', ('--openclaw',): b'OpenClaw'}
-FILE = Path('bin/stob-claude.cjs')
+FILE = Path('bin/stob-cli.cjs')
 FILES = (FILE, Path('extension/manifest.json'), Path('extension/server/index.js'), Path('package.json'))
 TEST_HTTPS = r"""
 'use strict';
@@ -46,7 +46,7 @@ const fail=()=>{fs.writeFileSync(path.join(home,'unexpected-network'),'blocked')
 if(process.env.RENEW_FAIL) {
   const original=fs.renameSync;
   fs.renameSync=(a,b)=>{
-    if(b===path.join(home,'.stob-claude','invitation'))throw Error('Synthetic rename interruption');
+    if(b===path.join(home,'.stob-cli','invitation'))throw Error('Synthetic rename interruption');
     return original(a,b);
   };
 }
@@ -163,7 +163,7 @@ class Installer(unittest.TestCase):
         self.home.mkdir(mode=0o700)
         self.desktop = self.home/'Library/Application Support/Claude'
         self.config = self.desktop/'claude_desktop_config.json'
-        self.root = self.home/'.stob-claude'
+        self.root = self.home/'.stob-cli'
         self.wrapper = self.root/FILE
         self.secret = self.root/'invitation'
         self.registration = self.home/'code-registration'
@@ -215,6 +215,9 @@ class Installer(unittest.TestCase):
             self.assertNotIn(CHAT_LABEL,output)
             self.assertNotIn(CHAT_PROMPT,output)
             return
+        self.assertIn(b'14 full days',output)
+        self.assertIn(b'week 3',output)
+        self.assertNotIn(b'stob-claude',output)
         self.assertEqual(output.count(CHAT_LABEL),1)
         self.assertEqual(output.count(CHAT_PROMPT),1)
         label=CHAT_LABEL+client
@@ -414,6 +417,9 @@ class Installer(unittest.TestCase):
         self.cli('--code')
         self.env['BILLING_FIXTURE']='notice'
         output=self.cli('checkout',answer='',success=False,billing=True)
+        self.assertIn(b'14 full days',output)
+        self.assertIn(b'week 3',output)
+        self.assertIn(b'Results are not guaranteed.',output)
         self.assertIn(b'I agree to the 5-day (120-hour) notice period',output)
         self.assertIn(b'first and recurring charges',output)
         self.assertNotIn('checkout',(self.home/'mock-requests').read_text())
@@ -462,15 +468,22 @@ class Installer(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(self.secret.stat().st_mode),0o600)
         self.assertTrue(self.secret.read_text()==self.other)
         self.assertTrue(before=={p:p.read_bytes() for p in self.home.rglob('*') if p.is_file() and p!=self.secret})
-        self.assertFalse((self.home/'.stob-claude.update').exists())
+        self.assertFalse((self.home/'.stob-cli.update').exists())
         self.guard.write_text(TEST_HTTPS.replace('@@DIGEST@@',hashlib.sha256(('Bearer '+self.other).encode()).hexdigest()))
         self.handshake()
 
     def test_renew_preserves_earlier_release_files(self):
         self.cli('--code')
         pins=runpy.run_path(str(HERE/'test-update.py'))
-        for blobs in (pins['BLOBS'],pins['BLOBS_120'],pins['BLOBS_130'],pins['BLOBS_130_RENEW']):
-            with self.subTest(version=blobs[str(FILE)]):
+        # Model an actual older terminal installation, with the registered launcher intact.
+        legacy = self.home/'.stob-claude'
+        self.root.rename(legacy)
+        self.root = legacy
+        self.secret = self.root/'invitation'
+        self.wrapper = self.root/pins['LAUNCHER']
+        (self.root/FILE).rename(self.wrapper)
+        for blobs in (pins['BLOBS'],pins['BLOBS_120'],pins['BLOBS_130'],pins['BLOBS_130_RENEW'],pins['BLOBS_150']):
+            with self.subTest(version=blobs[pins['LAUNCHER']]):
                 self.secret.write_text(self.invitation)
                 before={}
                 for rel,oid in blobs.items():
@@ -484,6 +497,22 @@ class Installer(unittest.TestCase):
         self.assertEqual(self.pipe(self.script,['update'],b'').returncode,0)
         self.cli('--codex',answer=self.other)
         self.assertEqual(self.wrapper.read_bytes(),self.script.read_bytes())
+        self.assertFalse((self.home/'.stob-cli').exists())
+        self.assertIn(str(self.wrapper), (self.home/'codex-registry').read_text())
+        self.guard.write_text(TEST_HTTPS.replace('@@DIGEST@@',hashlib.sha256(('Bearer '+self.other).encode()).hexdigest()))
+        self.handshake()
+
+    def test_neutral_install_and_conflicting_legacy_directory(self):
+        self.cli('--openclaw')
+        self.assertNotIn('claude', (self.home/'openclaw-registry').read_text().lower())
+        self.assertIn(b'already installed',self.pipe(self.script,['update'],b'').stdout)
+        old=self.home/'.stob-claude'
+        old.mkdir(mode=0o700)
+        self.assertFalse(self.cli('--codex',success=False))
+        self.assertFalse(self.cli(renew=True,success=False))
+        self.assertNotEqual(self.pipe(self.script,['update'],b'').returncode,0)
+        self.assertEqual(list(old.iterdir()),[])
+        self.expect_files()
 
     def test_renew_requires_explicit_confirmation_and_hidden_input(self):
         self.assertFalse(self.cli(renew=True,success=False,answer=self.other))
@@ -500,7 +529,7 @@ class Installer(unittest.TestCase):
 
     def test_renew_rejects_unsafe_files_and_pending_update(self):
         self.cli('--code')
-        lock=self.home/'.stob-claude.update'
+        lock=self.home/'.stob-cli.update'
         lock.mkdir(mode=0o700)
         self.assertFalse(self.cli(renew=True,answer=self.other,success=False))
         lock.rmdir()
@@ -532,7 +561,7 @@ class Installer(unittest.TestCase):
         self.assertTrue(self.cli(renew=True,answer=self.other,success=False,
                                  before_send=lambda:self.secret.write_text(changed)))
         self.assertTrue(self.secret.read_text()==changed)
-        self.assertFalse((self.home/'.stob-claude.update').exists())
+        self.assertFalse((self.home/'.stob-cli.update').exists())
 
     def test_desktop_config_and_runtime_survive_removing_transient_package(self):
         self.desktop_setup()

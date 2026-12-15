@@ -1,4 +1,4 @@
-"""Offline migration checks. Run from a Git clone that includes 1.1.2, 1.2.0 and both editions of 1.3.0."""
+"""Offline migration checks. Run from a Git clone that includes 1.1.2, 1.2.0 both editions of 1.3.0 and 1.5.0."""
 from pathlib import Path
 import os
 import secrets
@@ -11,6 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parent
 NODE = shutil.which('node')
 LAUNCHER = 'bin/stob-claude.cjs'
+PUBLIC = 'bin/stob-cli.cjs'
 # Pin the old Git blobs independently of the launcher's SHA-256 checks.
 BLOBS = {
     LAUNCHER: '023133e38891a9e404f0cad6b7a8fbf614af6aac',
@@ -31,6 +32,12 @@ BLOBS_130 = {
     'package.json': '5cd3c98556946c505e4b898dc9e6b4a080bca7b7',
 }
 BLOBS_130_RENEW = {**BLOBS_130, LAUNCHER: '657c2395519eccae7c0054954cc7e38c5ee1e0c3'}
+BLOBS_150 = {
+    LAUNCHER: '7bcabc97a34d18eb3ada854be9894b79c2085451',
+    'extension/manifest.json': 'd094cb0d1d8171ed84faac2827842fd1c6c15ed1',
+    'extension/server/index.js': 'e89ee1354d1f0a6dba8bc69bae874ce842eab781',
+    'package.json': 'b47fee89a7f9fb7cf508de278223954eeff259f6',
+}
 GUARD = r"""
 const fs = require('node:fs');
 const forbidden = () => { fs.writeFileSync('unexpected','blocked'); throw Error(); };
@@ -92,7 +99,7 @@ class Update(unittest.TestCase):
         return {p.relative_to(self.home):state(p) for p in self.home.rglob('*')}
 
     def update(self, success=False, *, fail='', conflict=False, source=ROOT, args=('update',)):
-        result = subprocess.run([NODE,'--require',str(self.guard),str(source/LAUNCHER),*args],
+        result = subprocess.run([NODE,'--require',str(self.guard),str(source/PUBLIC),*args],
             cwd=self.home, env={'HOME':str(self.home),'PATH':'','FAIL':fail,
             'CONFLICT':'1' if conflict else ''}, input=b'',capture_output=True,timeout=5)
         output = result.stdout + result.stderr
@@ -109,7 +116,7 @@ class Update(unittest.TestCase):
 
     def test_upgrade_preserves_invitation_and_repeat_is_noop(self):
         identity = self.secret.stat()
-        self.assertIn(b'1.5.0',self.update(True))
+        self.assertIn(b'1.6.0',self.update(True))
         self.assertFalse(self.lock.exists())
         self.assertTrue(self.secret.read_bytes() == self.token)
         self.assertEqual(self.secret.stat().st_ino,identity.st_ino)
@@ -117,7 +124,7 @@ class Update(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(self.secret.stat().st_mode),0o600)
         for name in BLOBS:
             file = self.install/name
-            self.assertTrue(file.read_bytes() == (ROOT/name).read_bytes(),name)
+            self.assertTrue(file.read_bytes() == (ROOT/(PUBLIC if name == LAUNCHER else name)).read_bytes(),name)
             self.assertEqual(stat.S_IMODE(file.stat().st_mode),0o700 if name==LAUNCHER else 0o600)
         before = self.snapshot()
         self.assertIn(b'already',self.update(True))
@@ -189,6 +196,7 @@ class Update(unittest.TestCase):
     def test_rejects_corrupt_update_package(self):
         source = self.home/'source'
         for name in BLOBS:
+            if name == LAUNCHER: name = PUBLIC
             (source/name).parent.mkdir(parents=True,exist_ok=True)
             shutil.copy2(ROOT/name,source/name)
         for name in ('extension/manifest.json','extension/server/index.js','package.json'):
@@ -222,6 +230,10 @@ class UpdateFrom130(Update):
 
 class UpdateFrom130Renew(Update):
     origins = BLOBS_130_RENEW
+
+
+class UpdateFrom150(Update):
+    origins = BLOBS_150
 
 
 if __name__ == '__main__':

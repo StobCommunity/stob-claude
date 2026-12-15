@@ -10,40 +10,48 @@ const {TextDecoder} = require('node:util');
 
 delete process.env.STOB_INVITATION;
 const home = os.homedir();
-const dir = path.join(home, '.stob-claude');
-const wrapper = path.join(dir, 'bin/stob-claude.cjs');
+// Reuse the registered path for existing installs. Do not move credentials or
+// rewrite agent settings. Only fresh installations use the neutral directory.
+const info = file => fs.lstatSync(file, {throwIfNoEntry:false});
+const legacyDir = path.join(home, '.stob-claude');
+const newDir = path.join(home, '.stob-cli');
+const legacy = !!info(legacyDir);
+const dir = legacy ? legacyDir : newDir;
+const launcher = legacy ? 'bin/stob-claude.cjs' : 'bin/stob-cli.cjs';
+const wrapper = path.join(dir, launcher);
+const localName = path.basename(dir);
 const tokenFile = path.join(dir, 'invitation');
 const packageDir = path.dirname(__dirname);
 const files = {
-  'extension/server/index.js': 'cf4093dadadcdd01a3f246438958d28cadaae530e3b29afdfba378fe588d2e18',
-  'extension/manifest.json': 'c0618a0227f4f9fa9fecbee0b395866cd9287fdc120ade6c6d16ed45bd5ad1b5'
+  'extension/server/index.js': 'eaf861c6563d895cfabab575c0977ac612c66bd6b8d2f2cd399e36169fbc5104',
+  'extension/manifest.json': '4843980fe90641394eb223fd34f31eca6381f3c7fb747eb66659595b4e6029f2'
 };
 const subdirs = ['bin', 'extension', 'extension/server'];
 const usage = `Stob.AI onboarding · Node.js 20 or newer
-  stob-claude install             Claude Desktop on macOS (open once, then fully quit)
-  stob-claude install --code      Claude Code for this user (requires the claude command)
-  stob-claude install --codex     Local Codex CLI for this user (requires the codex command)
-  stob-claude install --openclaw  OpenClaw on a private Gateway host (requires the openclaw command)
-  stob-claude update              Update an unmodified 1.1.2, 1.2.0 or 1.3.0 terminal installation
-  stob-claude renew               Save a replacement invitation from Stob for this business
-  node ~/.stob-claude/bin/stob-claude.cjs billing approve-domains
-  node ~/.stob-claude/bin/stob-claude.cjs billing checkout
-  node ~/.stob-claude/bin/stob-claude.cjs billing subscription
-  node ~/.stob-claude/bin/stob-claude.cjs billing cancel
-  stob-claude --help
+  stob-cli install                Claude Desktop on macOS (open once, then fully quit)
+  stob-cli install --code         Claude Code for this user (requires the claude command)
+  stob-cli install --codex        Local Codex CLI for this user (requires the codex command)
+  stob-cli install --openclaw     OpenClaw on a private Gateway host (requires the openclaw command)
+  stob-cli update                 Update an unmodified 1.1.2, 1.2.0, 1.3.0 or 1.5.0 terminal installation
+  stob-cli renew                  Save a replacement invitation from Stob for this business
+  node ~/${localName}/${launcher} billing approve-domains
+  node ~/${localName}/${launcher} billing checkout
+  node ~/${localName}/${launcher} billing subscription
+  node ~/${localName}/${launcher} billing cancel
+  stob-cli --help
 
 Type the invitation only at the hidden terminal prompt. It stays in a private
-file under ~/.stob-claude. Setup does not contact Stob or verify service access.
+file under ~/${localName}. Setup does not contact Stob or verify service access.
 Start a private chat after setup. You can pause and resume with the same invitation.
 Review the outreach plan, monthly price and any one-time costs before checkout.
 Completing LIVE checkout starts a monthly subscription. TEST makes no real charge.
+Email outreach requires 14 full days of warm-up. Week 3 is the earliest you could see email results. Results are not guaranteed.
 Setup does not send messages or start campaigns.`;
 
 class SetupError extends Error {}
 function check(ok, message = 'Unsafe file or directory. Check ownership and permissions.') {
   if (!ok) throw new SetupError(message);
 }
-const info = file => fs.lstatSync(file, {throwIfNoEntry:false});
 const fresh = () => randomBytes(12).toString('hex');
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -226,7 +234,7 @@ function register(host) {
 }
 
 function sourceBundle() {
-  const bundle = {'bin/stob-claude.cjs': fs.readFileSync(__filename),
+  const bundle = {[launcher]: fs.readFileSync(__filename),
                   'package.json': fs.readFileSync(path.join(packageDir,'package.json'))};
   for (const name of Object.keys(files)) {
     bundle[name] = fs.readFileSync(path.join(packageDir, name));
@@ -256,17 +264,22 @@ const supported = [{
 },original130,{
   ...original130,
   'bin/stob-claude.cjs': 'bc3b4f08021f66c74999e180d2cfa4ecd1ba8a4ede26822bd10341b32afeb495'
+},{
+  'extension/server/index.js': 'cf4093dadadcdd01a3f246438958d28cadaae530e3b29afdfba378fe588d2e18',
+  'extension/manifest.json': 'c0618a0227f4f9fa9fecbee0b395866cd9287fdc120ade6c6d16ed45bd5ad1b5',
+  'package.json': '47605ec5fc117ed8e2e20f4a160d9341a6d8a9f10a8b3c5d3c17a4d43a18b72b',
+  'bin/stob-claude.cjs': 'fb233afc39259d5accf3d4de8559d81647b76d13d11b35b63c70dc13d8490f54'
 }];
-const updateDir = path.join(home,'.stob-claude.update');
+const updateDir = dir + '.update';
 const digest = data => createHash('sha256').update(data).digest('hex');
-const updateError = 'Use an unmodified 1.1.2, 1.2.0, 1.3.0 or 1.5.0 terminal installation or contact Stob.';
-const modeFor = name => name === 'bin/stob-claude.cjs' ? 0o700 : 0o600;
+const updateError = 'Use an unmodified 1.1.2, 1.2.0, 1.3.0, 1.5.0 or 1.6.0 terminal installation or contact Stob.';
+const modeFor = name => name === launcher ? 0o700 : 0o600;
 function updateFile(file,name) {
   check((info(file)?.mode & 0o7777) === modeFor(name), updateError);
   return read(file,true);
 }
 function updateState(bundle) {
-  const names = Object.keys(supported[0]);
+  const names = Object.keys(bundle);
   const paths = [...subdirs,...names,'invitation'];
   for (const sub of ['',...subdirs]) {
     const base = path.join(dir,sub);
@@ -278,15 +291,15 @@ function updateState(bundle) {
   const invitation = digest(valid(updateFile(tokenFile,'invitation').toString('utf8')));
   const bytes = names.map(n => updateFile(path.join(dir,n),n));
   const current = names.every((n,i) => bytes[i].equals(bundle[n]));
-  const previous = supported.find(release => names.every((n,i) => digest(bytes[i]) === release[n]));
+  const previous = legacy && supported.find(release => names.every((n,i) => digest(bytes[i]) === release[n]));
   check(current || previous,updateError);
-  return {current,invitation,previous,launcher:digest(bytes[names.indexOf('bin/stob-claude.cjs')])};
+  return {current,invitation,previous,launcher:digest(bytes[names.indexOf(launcher)])};
 }
 
 function checkedBundle() {
   const bundle = sourceBundle();
-  check(digest(bundle['package.json']) === '47605ec5fc117ed8e2e20f4a160d9341a6d8a9f10a8b3c5d3c17a4d43a18b72b' &&
-        JSON.parse(bundle['extension/manifest.json']).version === '1.5.0',updateError);
+  check(digest(bundle['package.json']) === '9d27b64fdabf69a82a336227143f158a7dd9c1b2ebff36ddc3c2945b35d44918' &&
+        JSON.parse(bundle['extension/manifest.json']).version === '1.6.0',updateError);
   return bundle;
 }
 
@@ -345,7 +358,7 @@ function update() {
   const initial = updateState(bundle);
   const busy = 'Another update or recovery folder exists. Check with Stob before retrying.';
   check(!info(updateDir),busy);
-  if (initial.current) return console.log('Stob.AI 1.5.0 is already installed.');
+  if (initial.current) return console.log('Stob.AI 1.6.0 is already installed.');
   const previous = initial.previous;
   const plan = Object.keys(previous).map((name,i) => ({
     name, target:path.join(dir,name), stage:path.join(updateDir,'new-'+i), backup:path.join(updateDir,'old-'+i)
@@ -382,7 +395,7 @@ function update() {
       } catch { preserve = true; }
     }
     throw new SetupError(preserve ?
-      'Update interrupted. Keep ~/.stob-claude.update for recovery and contact Stob.' :
+      'Update interrupted. Keep the Stob update folder for recovery and contact Stob.' :
       'Update failed. Your previous installation was restored.');
   } finally {
     if (!preserve) {
@@ -391,10 +404,10 @@ function update() {
           for (const file of [p.stage,p.backup]) if (info(file)) fs.unlinkSync(file);
         }
         fs.rmdirSync(updateDir);
-      } catch { console.error('Contact Stob about the remaining ~/.stob-claude.update folder.'); }
+      } catch { console.error('Contact Stob about the remaining Stob update folder.'); }
     }
   }
-  console.log('Stob.AI updated to 1.5.0. Restart your app and ask Stob to resume onboarding.');
+  console.log('Stob.AI updated to 1.6.0. Restart your app and ask Stob to resume onboarding.');
 }
 
 async function install(option) {
@@ -433,6 +446,7 @@ async function install(option) {
   console.log('Stob checks your invitation on first use. Keep the invitation out of chat.');
   console.log('Start with your business name. Have one example of an ideal customer in mind.');
   console.log('You can review the plan and price without paying or sending any messages.');
+  console.log('Each inbox warms up for 14 full days before email outreach can begin. The earliest you could see email results is week 3 from the start of warm-up. Results are not guaranteed.');
   console.log('To continue later, say “Use Stob to resume my onboarding.”');
   console.log('\nCopy and paste this into your private chat with ' + client + '.\n');
   console.log(starter + '\n');
@@ -443,6 +457,8 @@ async function main(args) {
   check(Number(process.versions.node.split('.')[0]) >= 20, 'Use Node.js 20 or newer.');
   check(process.platform !== 'win32' && path.isAbsolute(home), 'Use a private macOS or Linux account.');
   directory(home);
+  check(!(legacy && info(newDir)), 'Two Stob installations found. Contact Stob before continuing.');
+  check(!info((legacy ? newDir : legacyDir) + '.update'), 'A Stob recovery folder exists. Contact Stob before continuing.');
   if (args.length === 1 && ['update','renew'].includes(args[0])) {
     process.umask(0o077);
     return args[0] === 'renew' ? renew() : update();

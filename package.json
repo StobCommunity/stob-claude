@@ -1,13 +1,13 @@
 {
-  "name": "stob-claude",
-  "version": "1.5.0",
+  "name": "stob-cli",
+  "version": "1.6.0",
   "private": true,
-  "description": "Plan outreach, manage your subscription and optionally connect your CRM with Stob.AI in Claude, Codex or OpenClaw",
+  "description": "Set up Stob Core, plan outreach and manage your subscription from your preferred agent.",
   "type": "commonjs",
   "engines": { "node": ">=20" },
-  "bin": { "stob-claude": "bin/stob-claude.cjs" },
+  "bin": { "stob-cli": "bin/stob-cli.cjs" },
   "files": [
-    "bin/stob-claude.cjs",
+    "bin/stob-cli.cjs",
     "extension/manifest.json",
     "extension/server/index.js"
   ]

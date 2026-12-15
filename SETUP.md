@@ -1,17 +1,17 @@
-# Stob.AI for Codex and OpenClaw
+# Stob Core CLI for Codex and OpenClaw
 
 **Already connected?** Open a private chat and say **“Use Stob to resume my onboarding.”** Stob checks your saved answers and continues with the next question. If access has expired, [replace your saved invitation](./README.md#replace-your-saved-invitation).
 
-**First time?** Have your private Stob invitation ready, then choose the command for your app. Use Terminal on macOS or Linux with Node.js 20 or later, npm, npx and Git. Check that your agent supports your version of Node.js. The GitHub repository name includes `claude` because all three apps share the same installer.
+**First time?** Have your private Stob invitation ready, then choose the command for your app. Use Terminal on macOS or Linux with Node.js 20 or later, npm, npx and Git. Check that your agent supports your version of Node.js. Use the same Stob Core installer for every supported app.
 
-If npm asks for permission to download the code, check that it names `StobCommunity/stob-claude`. Enter the invitation only when the installer displays **Stob invitation (hidden)**. Press Return. Keep it out of chat, shell commands, configuration files and tickets.
+If npm asks for permission to download the code, check that it names `StobCommunity/stob-cli`. Enter the invitation only when the installer displays **Stob invitation (hidden)**. Press Return. Keep it out of chat, shell commands, configuration files and tickets.
 
 ## Codex CLI
 
 Run this from a private terminal on the computer where you use the `codex` command.
 
 ```sh
-npx github:StobCommunity/stob-claude install --codex
+npx github:StobCommunity/stob-cli install --codex
 ```
 
 Start a new Codex session and type `/mcp`. Look for `stob`. To check the registration from Terminal, run `codex mcp get stob`. This uses your local Codex user configuration. A cloud session on another machine needs its own connection.
@@ -21,7 +21,7 @@ Start a new Codex session and type `/mcp`. Look for `stob`. To check the registr
 Run this **on the Gateway machine, as the user that runs OpenClaw**, in the environment for the intended Gateway. Use a private Gateway dedicated to this business. Other eligible agents and sessions on the same Gateway can access configured tools.
 
 ```sh
-npx github:StobCommunity/stob-claude install --openclaw
+npx github:StobCommunity/stob-cli install --openclaw
 ```
 
 Run `openclaw mcp doctor stob` to check the configuration. Start a new private conversation. The installer leaves the Gateway running and skips the startup probe. It requests per-call prompts for OpenClaw's Codex runtime. Other runtimes apply their own tool policies.
@@ -36,6 +36,10 @@ Once installation succeeds, copy the message shown in Terminal into a new privat
 
 Stob checks your invitation on first use. Start with your business name. Have one example of an ideal customer in mind. You’ll discuss what you sell, who should receive messages, who to exclude and who handles replies. Leave contact lists and passwords out of chat.
 
+Choose your own proven wording or a draft from the Stob message bank. Keep approved subject lines, calls to action and signatures intact. You can change the recommended three-day gap between follow-ups.
+
+**Email timing.** Each inbox warms up for 14 full days before email outreach can begin. The earliest you could see email results is week 3 from the start of warm-up. Results are not guaranteed.
+
 Review the plan before requesting a quote. Check the channel choice, sender, timing and follow-up. Email only costs US$319 per month. Email with one LinkedIn sender costs US$399 per month. If you request new domains, wait for Stob to confirm availability and one-time prices. You can stop at the quote. Setup never sends messages or places orders.
 
 ## Optional CRM connection
@@ -46,18 +50,20 @@ Ask **“Use Stob to check my CRM connection and tell me whether sync is enabled
 
 ## Optional billing
 
-If checkout is enabled and your agent cannot display confirmation forms, run the commands below yourself in a private terminal. Check the business name, plan, first payment and renewal terms. **TEST** makes no real charge. **Completing LIVE checkout starts a monthly subscription that renews automatically.**
+If checkout is enabled and your agent cannot display confirmation forms, run the commands below yourself in a private terminal. Check the business name, plan, first payment and renewal terms. **TEST** makes no real charge. **Completing LIVE checkout starts a monthly subscription that renews automatically.** Billing can start before inboxes are ready. Each inbox warms up for 14 full days before email outreach can begin. The earliest you could see email results is week 3 from the start of warm-up. Results are not guaranteed.
+
+If you upgraded an earlier install, use the existing launcher path for billing. Run `npx github:StobCommunity/stob-cli --help` on that account to see the local paths. The commands below show a new installation.
 
 If you requested new domains, review each name and one-time price. Approving them records your decision without placing an order. Skip this command if you only use existing domains.
 
 ```sh
-node ~/.stob-claude/bin/stob-claude.cjs billing approve-domains
+node ~/.stob-cli/bin/stob-cli.cjs billing approve-domains
 ```
 
 To review the subscription and request a private checkout link, run this separately. Requesting a link makes no charge.
 
 ```sh
-node ~/.stob-claude/bin/stob-claude.cjs billing checkout
+node ~/.stob-cli/bin/stob-cli.cjs billing checkout
 ```
 
 Read each confirmation before typing `YES`. A checkout confirmation covers the first and recurring charges and any five-day cancellation deadline shown for a new business. Confirm only if you agree to all the displayed terms. Press Return to cancel. Keep the link private. Before entering payment details, check that the page uses HTTPS, its domain matches the link from your terminal exactly and the amounts match your quote. If anything differs, close the page and contact Stob.
@@ -66,12 +72,12 @@ After checkout, ask **“Use Stob to check my payment status.”** If payment re
 
 ## Check or cancel in Terminal
 
-Use the same private terminal and operating system account that runs Stob. Version 1.5.0 includes the commands below. Run them yourself. An agent should never type your consent. If your installation or account cannot use these commands, contact Stob billing support promptly. You can request cancellation or withdraw future payment permission directly through support.
+Use the same private terminal and operating system account that runs Stob. Versions 1.5.0 and 1.6.0 support these commands. Run them yourself. An agent should never type your consent. If your installation or account cannot use these commands, contact Stob billing support promptly. You can request cancellation or withdraw future payment permission directly through support.
 
-Check the monthly price, renewal and paid-through dates without changing billing.
+Check the monthly price, renewal and paid-through dates without changing billing. For upgraded installs, use the local path shown by `npx github:StobCommunity/stob-cli --help`.
 
 ```sh
-node ~/.stob-claude/bin/stob-claude.cjs billing subscription
+node ~/.stob-cli/bin/stob-cli.cjs billing subscription
 ```
 
 For new businesses whose quote includes five-day notice, the deadline is 120 hours before automatic renewal, measured in UTC. Check the exact date and time and set a reminder in advance. Existing agreements keep their original terms.
@@ -79,7 +85,7 @@ For new businesses whose quote includes five-day notice, the deadline is 120 hou
 Open a private cancellation review.
 
 ```sh
-node ~/.stob-claude/bin/stob-claude.cjs billing cancel
+node ~/.stob-cli/bin/stob-cli.cjs billing cancel
 ```
 
 - Type `END` when offered to keep access through your paid period and end without another payment.
@@ -94,7 +100,7 @@ Press Return without typing to leave the review unchanged. Cancellation carries 
 Request a replacement invitation from Stob for the same business. If the previous invitation was lost or shared, ask Stob to revoke it immediately. Finish active requests, then run the following once per installation in a private terminal. Use the account that runs Codex or the OpenClaw Gateway.
 
 ```sh
-npx github:StobCommunity/stob-claude renew
+npx github:StobCommunity/stob-cli renew
 ```
 
 Type `REPLACE` and press Return to confirm. Enter the replacement only at **Stob invitation (hidden)**. Both prompts hide your typing. The command changes the local invitation across all terminal connections under that operating system account. Your answers, subscription and app registrations stay in place.
@@ -103,21 +109,21 @@ Restart the connected apps or have the Gateway owner restart the Stob connection
 
 ## Update troubleshooting
 
-To [update a 1.1.2, 1.2.0 or 1.3.0 terminal installation](./README.md#update-a-terminal-installation), use the same machine and operating system account as before. For OpenClaw this means the Gateway host. Finish any active Stob requests, then run this in Terminal.
+To [update a 1.1.2, 1.2.0, 1.3.0 or 1.5.0 terminal installation](./README.md#update-a-terminal-installation), use the same machine and operating system account as before. For OpenClaw this means the Gateway host. Finish any active Stob requests, then run this in Terminal.
 
 ```sh
-npx github:StobCommunity/stob-claude update
+npx github:StobCommunity/stob-cli update
 ```
 
 The command checks the installed files and permissions. It keeps your invitation on your computer and makes no changes to your app registrations. Open a new session after a successful update.
 
-If the version is unsupported, the files have changed or the updater reports a recovery folder, stop and contact Stob. Leave `~/.stob-claude` and `~/.stob-claude.update` in place. Share only the error message. Keep your invitation private.
+If the version is unsupported, the files have changed or the updater reports a recovery folder, stop and contact Stob. Leave the existing Stob installation and any update folder in place. Share only the error message. Keep your invitation private.
 
 ## Privacy and troubleshooting
 
 - Registration adds a local MCP server named `stob` with absolute paths to Node and the installed launcher. The installer leaves an existing `stob` entry alone. If you already see it, check that the paths belong to your installation before using it.
 - All terminal installs for one operating system user share the same business. To connect a second supported agent on that account, use the same release and invitation. Update older releases before adding another agent.
-- The local launcher keeps the invitation in a plaintext file at `~/.stob-claude/invitation` with owner-only permissions. Programs running as that user can read it. Use a dedicated operating system account for each business.
+- The local launcher keeps the invitation in a plaintext file at `~/.stob-cli/invitation` (upgrades keep the original location) with owner-only permissions. Programs running as that user can read it. Use a dedicated operating system account for each business.
 - If a status check fails, ask Stob to verify your invitation. Never share the invitation or a payment link for troubleshooting.
 
 See the [Codex MCP guide](https://developers.openai.com/codex/mcp) and the [OpenClaw MCP registry guide](https://docs.openclaw.ai/cli/mcp/registry).
