@@ -10,7 +10,7 @@ Start with the name your customers know you by. Think of one ideal customer, the
 
 You’ll review your outreach plan first, then your subscription price. You can stop at the quote. Setup sends no messages and starts no campaigns.
 
-**[Download the Claude Desktop extension](https://github.com/StobCommunity/stob-claude/raw/refs/heads/main/Stob-AI.mcpb)** · [Verify the extension](./SHA256SUMS)
+**[Download the Claude Desktop extension](https://github.com/StobCommunity/stob-claude/raw/7b0424d88639800a0084cc08e2c391d7dbc2b712/Stob-AI.mcpb)** · [Verify the extension](./SHA256SUMS)
 
 ## Install with one command
 
@@ -23,7 +23,7 @@ For the commands below, use Node.js 20 or later, npm with npx, and Git. Run the 
 Open Claude Desktop at least once, then quit it with Command-Q. Run this in Terminal.
 
 ```sh
-npx github:StobCommunity/stob-claude install
+npx github:StobCommunity/stob-claude#7b0424d88639800a0084cc08e2c391d7dbc2b712 install
 ```
 
 Reopen Claude Desktop.
@@ -33,7 +33,7 @@ Reopen Claude Desktop.
 With the `claude` command available, run this in Terminal.
 
 ```sh
-npx github:StobCommunity/stob-claude install --code
+npx github:StobCommunity/stob-claude#7b0424d88639800a0084cc08e2c391d7dbc2b712 install --code
 ```
 
 Start a new Claude Code session. Use `/mcp` to check that `stob` is connected.
@@ -43,7 +43,7 @@ Start a new Claude Code session. Use `/mcp` to check that `stob` is connected.
 Run this command on the computer where you use Codex.
 
 ```sh
-npx github:StobCommunity/stob-claude install --codex
+npx github:StobCommunity/stob-claude#7b0424d88639800a0084cc08e2c391d7dbc2b712 install --codex
 ```
 
 Start a new Codex session. Type `/mcp` and look for `stob`.
@@ -53,14 +53,14 @@ Start a new Codex session. Type `/mcp` and look for `stob`.
 Run this from a private Gateway dedicated to your business, as the Gateway user. Other authorised agents on that Gateway may also use the tools.
 
 ```sh
-npx github:StobCommunity/stob-claude install --openclaw
+npx github:StobCommunity/stob-claude#7b0424d88639800a0084cc08e2c391d7dbc2b712 install --openclaw
 ```
 
 Run `openclaw mcp doctor stob` and open a new private conversation. See the [Codex and OpenClaw instructions](./SETUP.md) for supported settings.
 
 ### Claude Desktop without Terminal
 
-1. Download [Stob-AI.mcpb](https://github.com/StobCommunity/stob-claude/raw/refs/heads/main/Stob-AI.mcpb). Leave the file intact.
+1. Download [Stob-AI.mcpb](https://github.com/StobCommunity/stob-claude/raw/7b0424d88639800a0084cc08e2c391d7dbc2b712/Stob-AI.mcpb). Leave the file intact.
 2. In Claude Desktop, open **Settings → Desktop app**. Select **Manage** beside **Extensions**. In the older layout, open **Settings → Extensions**.
 3. Under **Advanced settings → Extension Developer**, choose **Install Extension…** and select the downloaded file.
 4. Enter the invitation in **Private Stob invitation**. Save and enable the extension.
@@ -71,7 +71,7 @@ Run `openclaw mcp doctor stob` and open a new private conversation. See the [Cod
 If you used a terminal command to install Stob **1.1.2, 1.2.0 or 1.3.0**, finish any open Stob requests. On the same computer, under the same account, run this once for all your connected apps.
 
 ```sh
-npx github:StobCommunity/stob-claude update
+npx github:StobCommunity/stob-claude#7b0424d88639800a0084cc08e2c391d7dbc2b712 update
 ```
 
 The updater keeps your saved invitation in place and leaves your app settings alone. It never asks you to paste your invitation. Restart your app or open a new agent session, then ask **“Use Stob to resume my onboarding.”**
@@ -85,7 +85,7 @@ If you lose an invitation or share it accidentally, ask Stob to revoke it immedi
 **Terminal installations of 1.1.2, 1.2.0, 1.3.0 or 1.5.0** share one invitation across the connected apps on the same operating system account. Finish any active requests. From that account, run this once in a private terminal.
 
 ```sh
-npx github:StobCommunity/stob-claude renew
+npx github:StobCommunity/stob-claude#7b0424d88639800a0084cc08e2c391d7dbc2b712 renew
 ```
 
 1. Check that the replacement belongs to the same business. Type `REPLACE` and press Return to confirm, or press Return alone to cancel.
