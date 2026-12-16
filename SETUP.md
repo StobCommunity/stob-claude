@@ -4,14 +4,14 @@
 
 **First time?** Choose the command below to plan outreach for free without an account. Use Terminal on macOS or Linux with Node.js 20 or later with npm and npx. Check that your agent supports your version of Node.js.
 
-If npm asks, check that the download address matches the GitHub archive in the command. The `--allow-remote=root` flag allows a direct archive download for this command only. For live account setup and adding apps to existing connected accounts, see [Connect a business](./README.md#connect-a-business).
+If npm asks for confirmation, check that the package is [`@stob/cli`](https://www.npmjs.com/package/@stob/cli). For live account setup and adding apps to existing connected accounts, see [Connect a business](./README.md#connect-a-business).
 
 ## Codex CLI
 
 Run this from a private terminal on the computer where you use the `codex` command.
 
 ```sh
-npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz install --public --codex
+npx @stob/cli install --codex
 ```
 
 Start a new Codex session and type `/mcp`. Look for `stob`. To check the registration from Terminal, run `codex mcp get stob`. This uses your local Codex user configuration. A cloud session on another machine needs its own connection.
@@ -21,7 +21,7 @@ Start a new Codex session and type `/mcp`. Look for `stob`. To check the registr
 Run this **on the Gateway machine, as the user that runs OpenClaw**, in the environment for the intended Gateway. Use a private Gateway dedicated to this business. Other eligible agents and sessions on the same Gateway can access configured tools.
 
 ```sh
-npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz install --public --openclaw
+npx @stob/cli install --openclaw
 ```
 
 Run `openclaw mcp doctor stob` to check the configuration. Start a new private conversation. The installer leaves the Gateway running and skips the startup probe. It requests per-call prompts for OpenClaw's Codex runtime. Other runtimes apply their own tool policies.
@@ -60,7 +60,7 @@ Ask **“Use Stob to check my CRM connection and tell me whether sync is enabled
 
 If checkout is enabled and your agent cannot display confirmation forms, run the commands below yourself in a private terminal. Check the business name, plan, first payment and renewal terms. **TEST** makes no real charge. **Completing LIVE checkout starts a monthly subscription that renews automatically.** Billing can start before inboxes are ready. Each inbox warms up for 14 full days before email outreach can begin. The earliest you could see email results is week 3 from the start of warm-up. Results are not guaranteed.
 
-If you upgraded an earlier install, use the existing launcher path for billing. Run `npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz --help` on that account to see the local paths. The commands below show a new installation.
+The examples below use the current launcher path. If you upgraded an original installation in `~/.stob-claude`, use `~/.stob-claude/bin/stob-claude.cjs` in place of `~/.stob-cli/bin/stob-cli.cjs`.
 
 If you requested new domains, review each name and one-time price. Approving them records your decision without placing an order. Skip this command if you only use existing domains.
 
@@ -82,7 +82,7 @@ After checkout, ask **“Use Stob to check my payment status.”** If payment re
 
 Use the same private terminal and operating system account that runs Stob. Versions 1.5.0, 1.6.0 and 1.6.1 support these commands. Run them yourself. An agent should never type your consent. If your installation or account cannot use these commands, contact Stob billing support promptly. You can request cancellation or withdraw future payment permission directly through support.
 
-Check the monthly price, renewal and paid-through dates without changing billing. For upgraded installs, use the local path shown by `npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz --help`.
+Check the monthly price, renewal and paid-through dates without changing billing. For upgraded installations, use the launcher path described above.
 
 ```sh
 node ~/.stob-cli/bin/stob-cli.cjs billing subscription
@@ -108,7 +108,7 @@ Press Return without typing to leave the review unchanged. Cancellation carries 
 Request a replacement invitation from Stob for the same business. If the previous invitation was lost or shared, ask Stob to revoke it immediately. Finish active requests, then run the following once per installation in a private terminal. Use the account that runs Codex or the OpenClaw Gateway.
 
 ```sh
-npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz renew
+npx @stob/cli renew
 ```
 
 Type `REPLACE` and press Return to confirm. Enter the replacement only at **Stob invitation (hidden)**. Both prompts hide your typing. The command changes the local invitation across all terminal connections under that operating system account. Your answers, subscription and app registrations stay in place.
@@ -120,7 +120,7 @@ Restart the connected apps or have the Gateway owner restart the Stob connection
 To [update a 1.1.2, 1.2.0, 1.3.0, 1.5.0 or 1.6.0 terminal installation](./README.md#update-a-terminal-installation), use the same machine and operating system account as before. For OpenClaw this means the Gateway host. Finish any active Stob requests, then run this in Terminal.
 
 ```sh
-npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz update
+npx @stob/cli update
 ```
 
 The command checks the installed files and permissions. It keeps your invitation on your computer and makes no changes to your app registrations. Open a new session after a successful update.

@@ -16,7 +16,7 @@ Start with the name your customers know you by. Think of one ideal customer, the
 
 Use Node.js 20 or later with npm and npx. Run the command for your app in Terminal. Your app may require a newer version of Node.js.
 
-Each command uses the [Stob Core 1.6.1 release](https://github.com/StobCommunity/stob-cli/commit/57f39976f7266ac479472e14e00be08719c8dbfd). If npm asks, check that the download address matches the GitHub archive in the command. The `--allow-remote=root` flag allows a direct archive download for this command only. It leaves your npm settings unchanged.
+If npm asks for confirmation, check that the package is [`@stob/cli`](https://www.npmjs.com/package/@stob/cli).
 
 The public installer registers a local planner. It cannot access a Stob account, submit orders, take payments or send messages.
 
@@ -25,7 +25,7 @@ The public installer registers a local planner. It cannot access a Stob account,
 Open Claude Desktop at least once, then quit it with Command-Q. Run this in Terminal.
 
 ```sh
-npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz install --public
+npx @stob/cli install
 ```
 
 Reopen Claude Desktop.
@@ -35,7 +35,7 @@ Reopen Claude Desktop.
 With the `claude` command available, run this in Terminal.
 
 ```sh
-npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz install --public --code
+npx @stob/cli install --code
 ```
 
 Start a new Claude Code session. Use `/mcp` to check that `stob` is connected.
@@ -45,7 +45,7 @@ Start a new Claude Code session. Use `/mcp` to check that `stob` is connected.
 Run this command on the computer where you use Codex.
 
 ```sh
-npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz install --public --codex
+npx @stob/cli install --codex
 ```
 
 Start a new Codex session. Type `/mcp` and look for `stob`.
@@ -55,7 +55,7 @@ Start a new Codex session. Type `/mcp` and look for `stob`.
 Run this from a private Gateway dedicated to your business, as the Gateway user. Other authorised agents on that Gateway may also use the tools.
 
 ```sh
-npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz install --public --openclaw
+npx @stob/cli install --openclaw
 ```
 
 Run `openclaw mcp doctor stob` and open a new private conversation. See the [Codex and OpenClaw instructions](./SETUP.md) for supported settings.
@@ -75,12 +75,12 @@ New customer? [Verify your email and create a business account](https://stob.ai/
 If you installed the public planner, run this once in your own terminal to connect all Stob apps on that operating system account.
 
 ```sh
-npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz connect
+npx @stob/cli connect
 ```
 
 Paste your private business key only at **Stob invitation (hidden)** and press Return. Keep it out of commands and chat. Restart your app, confirm the business and [start onboarding](#start-onboarding). Connecting does not upload your local draft or authorize spending.
 
-For a new installation with a business code, or to add an app to an already connected account, use your app’s install command above without `--public`. Your account stays protected. You can also [download the Claude Desktop extension](https://github.com/StobCommunity/stob-cli/raw/refs/heads/main/Stob-AI.mcpb) and [verify the extension](./SHA256SUMS).
+To add an app to an already connected account, insert `--connected` after `install`. For example, run `npx @stob/cli install --connected --codex` to add Codex. Confirm the same business code at the hidden prompt. You can also [download the Claude Desktop extension](https://github.com/StobCommunity/stob-cli/raw/refs/heads/main/Stob-AI.mcpb) and [verify the extension](./SHA256SUMS).
 
 ### Claude Desktop without Terminal
 
@@ -97,7 +97,7 @@ The separate desktop extension requires your existing business code. For free pl
 If you used a terminal command to install Stob **1.1.2, 1.2.0, 1.3.0, 1.5.0 or 1.6.0**, finish any open Stob requests. On the same computer, under the same account, run this once for all your connected apps.
 
 ```sh
-npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz update
+npx @stob/cli update
 ```
 
 The updater keeps your saved invitation in place and leaves your app settings alone. It never asks you to paste your invitation. Restart your app or open a new agent session, then ask **“Use Stob to resume my onboarding.”**
@@ -111,7 +111,7 @@ If you lose an invitation or share it accidentally, ask Stob to revoke it immedi
 **Terminal installations of 1.1.2, 1.2.0, 1.3.0, 1.5.0, 1.6.0 or 1.6.1** share one invitation across the connected apps on the same operating system account. Finish any active requests. From that account, run this once in a private terminal.
 
 ```sh
-npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz renew
+npx @stob/cli renew
 ```
 
 1. Check that the replacement belongs to the same business. Type `REPLACE` and press Return to confirm, or press Return alone to cancel.
@@ -197,7 +197,7 @@ When you use connected account tools, your details and confirmed answers go to `
 
 ## Source and checks
 
-The [terminal installer](./bin/stob-cli.cjs) and the extension run the same [local MCP process](./extension/server/index.js). It uses stdio and supports nine authenticated API operations where enabled. The extension includes only the server and [manifest](./extension/manifest.json). The command downloads this repository from GitHub.
+The [terminal installer](./bin/stob-cli.cjs) and the extension run the same [local MCP process](./extension/server/index.js). It uses stdio and supports nine authenticated API operations where enabled. The extension includes only the server and [manifest](./extension/manifest.json). The [npm entry point](./npm/stob.cjs) installs the public planner by default. Build the npm archive from the repository root with `node npm/pack.cjs`. It contains the original release files with their integrity checks intact.
 
 Developers can run the checks using Node.js 22 or later and Python 3.11 or later on macOS or Linux. Customers can skip this step.
 
