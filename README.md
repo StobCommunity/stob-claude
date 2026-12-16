@@ -14,14 +14,18 @@ Start with the name your customers know you by. Think of one ideal customer, the
 
 ## Install with one command
 
-Use Node.js 20 or later, npm with npx, and Git. Run the command for your app in Terminal. If npm asks you to confirm the download, check that the repository is **StobCommunity/stob-cli**. The public installer registers a local planner. It cannot access a Stob account, submit orders, take payments or send messages.
+Use Node.js 20 or later with npm and npx. Run the command for your app in Terminal. Your app may require a newer version of Node.js.
+
+Each command uses the [Stob Core 1.6.1 release](https://github.com/StobCommunity/stob-cli/commit/57f39976f7266ac479472e14e00be08719c8dbfd). If npm asks, check that the download address matches the GitHub archive in the command. The `--allow-remote=root` flag allows a direct archive download for this command only. It leaves your npm settings unchanged.
+
+The public installer registers a local planner. It cannot access a Stob account, submit orders, take payments or send messages.
 
 ### Claude Desktop on Mac
 
 Open Claude Desktop at least once, then quit it with Command-Q. Run this in Terminal.
 
 ```sh
-npx github:StobCommunity/stob-cli install --public
+npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz install --public
 ```
 
 Reopen Claude Desktop.
@@ -31,7 +35,7 @@ Reopen Claude Desktop.
 With the `claude` command available, run this in Terminal.
 
 ```sh
-npx github:StobCommunity/stob-cli install --public --code
+npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz install --public --code
 ```
 
 Start a new Claude Code session. Use `/mcp` to check that `stob` is connected.
@@ -41,7 +45,7 @@ Start a new Claude Code session. Use `/mcp` to check that `stob` is connected.
 Run this command on the computer where you use Codex.
 
 ```sh
-npx github:StobCommunity/stob-cli install --public --codex
+npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz install --public --codex
 ```
 
 Start a new Codex session. Type `/mcp` and look for `stob`.
@@ -51,7 +55,7 @@ Start a new Codex session. Type `/mcp` and look for `stob`.
 Run this from a private Gateway dedicated to your business, as the Gateway user. Other authorised agents on that Gateway may also use the tools.
 
 ```sh
-npx github:StobCommunity/stob-cli install --public --openclaw
+npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz install --public --openclaw
 ```
 
 Run `openclaw mcp doctor stob` and open a new private conversation. See the [Codex and OpenClaw instructions](./SETUP.md) for supported settings.
@@ -69,7 +73,7 @@ Stob’s `plan_campaign` tool calculates the plan on your computer. It does not 
 Live services require your existing private business code. If you installed the public planner, run this once in your own terminal to connect all Stob apps on that operating system account.
 
 ```sh
-npx github:StobCommunity/stob-cli connect
+npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz connect
 ```
 
 Paste the code only at **Stob invitation (hidden)** and press Return. Restart your app, confirm the business and [start onboarding](#start-onboarding). Connecting does not upload your local draft or authorize spending.
@@ -91,12 +95,12 @@ The separate desktop extension requires your existing business code. For free pl
 If you used a terminal command to install Stob **1.1.2, 1.2.0, 1.3.0, 1.5.0 or 1.6.0**, finish any open Stob requests. On the same computer, under the same account, run this once for all your connected apps.
 
 ```sh
-npx github:StobCommunity/stob-cli update
+npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz update
 ```
 
 The updater keeps your saved invitation in place and leaves your app settings alone. It never asks you to paste your invitation. Restart your app or open a new agent session, then ask **“Use Stob to resume my onboarding.”**
 
-The updater accepts unmodified terminal installations of 1.1.2, 1.2.0, both releases of 1.3.0 and 1.5.0. It leaves an existing 1.6.0 installation alone. If you used the Claude Desktop extension file, download the latest extension instead. If the update stops, see [update troubleshooting](./SETUP.md#update-troubleshooting).
+The updater accepts unmodified terminal installations of 1.1.2, 1.2.0, both releases of 1.3.0, 1.5.0 and 1.6.0. It leaves an existing 1.6.1 installation alone. If you used the Claude Desktop extension file, download the latest extension instead. If the update stops, see [update troubleshooting](./SETUP.md#update-troubleshooting).
 
 ## Replace your saved invitation
 
@@ -105,7 +109,7 @@ If you lose an invitation or share it accidentally, ask Stob to revoke it immedi
 **Terminal installations of 1.1.2, 1.2.0, 1.3.0, 1.5.0, 1.6.0 or 1.6.1** share one invitation across the connected apps on the same operating system account. Finish any active requests. From that account, run this once in a private terminal.
 
 ```sh
-npx github:StobCommunity/stob-cli renew
+npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz renew
 ```
 
 1. Check that the replacement belongs to the same business. Type `REPLACE` and press Return to confirm, or press Return alone to cancel.
