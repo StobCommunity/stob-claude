@@ -70,13 +70,15 @@ Stob’s `plan_campaign` tool calculates the plan on your computer. It does not 
 
 ## Connect a business
 
-Live services require your existing private business code. If you installed the public planner, run this once in your own terminal to connect all Stob apps on that operating system account.
+New customer? [Verify your email and create a business account](https://stob.ai/stob-access.html). Enter the email code on the Stob website and save your private business key in a password manager. You’ll see the key once. If you already have a key, use it below.
+
+If you installed the public planner, run this once in your own terminal to connect all Stob apps on that operating system account.
 
 ```sh
 npx --allow-remote=root https://github.com/StobCommunity/stob-cli/archive/57f39976f7266ac479472e14e00be08719c8dbfd.tar.gz connect
 ```
 
-Paste the code only at **Stob invitation (hidden)** and press Return. Restart your app, confirm the business and [start onboarding](#start-onboarding). Connecting does not upload your local draft or authorize spending.
+Paste your private business key only at **Stob invitation (hidden)** and press Return. Keep it out of commands and chat. Restart your app, confirm the business and [start onboarding](#start-onboarding). Connecting does not upload your local draft or authorize spending.
 
 For a new installation with a business code, or to add an app to an already connected account, use your app’s install command above without `--public`. Your account stays protected. You can also [download the Claude Desktop extension](https://github.com/StobCommunity/stob-cli/raw/refs/heads/main/Stob-AI.mcpb) and [verify the extension](./SHA256SUMS).
 

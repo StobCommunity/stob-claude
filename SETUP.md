@@ -38,7 +38,7 @@ The public planner works locally. Your AI app handles the conversation according
 
 ## Connected onboarding
 
-To use the account features below, [connect your business](./README.md#connect-a-business) with its existing code. Restart the app and open a private chat.
+New customers can [verify their email](https://stob.ai/stob-access.html) and get a private business key. Use that key or your existing one to [connect your business](./README.md#connect-a-business). Restart the app and open a private chat.
 
 > Use Stob to onboard my business. Ask me one question at a time, configure my outreach strategy and show me my subscription price before requesting payment.
 
