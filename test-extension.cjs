@@ -279,7 +279,7 @@ if(process.argv[2]==='--offline-child'){
       if(scenario==='preInit')failure(await send(call('status')));
       const start=await send(rpc('initialize',decision?{...init,capabilities:{elicitation:{}}}:init,1));
       assert.ok(start.result?.capabilities?.tools);
-      assert.equal(start.result.serverInfo.version,'1.6.0');
+      assert.equal(start.result.serverInfo.version,'1.6.1');
       assert.match(start.result.instructions,/14 full days.*week 3.*not guaranteed/);
       assert.match(start.result.instructions,/Preserve exact original wording/);
       assert.match(start.result.instructions,/three-day gap/);

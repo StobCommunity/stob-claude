@@ -1,4 +1,4 @@
-"""Offline migration checks. Run from a Git clone that includes 1.1.2, 1.2.0 both editions of 1.3.0 and 1.5.0."""
+"""Offline migration checks. Run from a Git clone that includes 1.1.2, 1.2.0 both editions of 1.3.0, 1.5.0 and 1.6.0."""
 from pathlib import Path
 import os
 import secrets
@@ -37,6 +37,12 @@ BLOBS_150 = {
     'extension/manifest.json': 'd094cb0d1d8171ed84faac2827842fd1c6c15ed1',
     'extension/server/index.js': 'e89ee1354d1f0a6dba8bc69bae874ce842eab781',
     'package.json': 'b47fee89a7f9fb7cf508de278223954eeff259f6',
+}
+BLOBS_160 = {
+    LAUNCHER: '00c590673a328f650b8bec84df3a73aa71f65cdc',
+    'extension/manifest.json': '67f32b6a8a2c2a0deab998acc781bce4bfb86d9c',
+    'extension/server/index.js': 'dda75f3ed07a0b79011b537e02d753f7cb2e55ab',
+    'package.json': '4e9b61a808a443d582ecd2233f1bf1928ba179f9',
 }
 GUARD = r"""
 const fs = require('node:fs');
@@ -116,7 +122,7 @@ class Update(unittest.TestCase):
 
     def test_upgrade_preserves_invitation_and_repeat_is_noop(self):
         identity = self.secret.stat()
-        self.assertIn(b'1.6.0',self.update(True))
+        self.assertIn(b'1.6.1',self.update(True))
         self.assertFalse(self.lock.exists())
         self.assertTrue(self.secret.read_bytes() == self.token)
         self.assertEqual(self.secret.stat().st_ino,identity.st_ino)
@@ -234,6 +240,10 @@ class UpdateFrom130Renew(Update):
 
 class UpdateFrom150(Update):
     origins = BLOBS_150
+
+
+class UpdateFrom160(Update):
+    origins = BLOBS_160
 
 
 if __name__ == '__main__':

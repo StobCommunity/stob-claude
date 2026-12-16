@@ -1,6 +1,8 @@
 # Stob Core CLI for Codex, OpenClaw and Claude
 
-**Have your private Stob invitation ready.** Choose your app below, install Stob and [start a private chat](#start-onboarding). Already connected? Ask **“Use Stob to resume my onboarding.”** If you installed version 1.1.2, 1.2.0, 1.3.0 or 1.5.0 from Terminal, [update it here](#update-a-terminal-installation).
+**[Install Stob and plan a campaign](#install-with-one-command)** for free. No account or code needed. Choose an app, describe your offer and ideal buyer, then review a follow-up schedule and monthly estimate.
+
+Already connected? Ask **“Use Stob to resume my onboarding.”** To add your business to a local planner, see [Connect a business](#connect-a-business). For an older terminal installation, [update here](#update-a-terminal-installation).
 
 **Checking your renewal?** Ask **“Use Stob to show my subscription, cancellation deadline and paid-through date.”** See [how to cancel](#check-or-cancel-your-subscription).
 
@@ -10,22 +12,16 @@ Start with the name your customers know you by. Think of one ideal customer, the
 
 **Allow two weeks for email warm-up.** Each inbox warms up for 14 full days before email outreach can begin. The earliest you could see email results is week 3 from the start of warm-up. Results are not guaranteed.
 
-You’ll review your outreach plan first, then your subscription price. You can stop at the quote. Setup sends no messages and starts no campaigns.
-
-**[Download the Claude Desktop extension](https://github.com/StobCommunity/stob-cli/raw/refs/heads/main/Stob-AI.mcpb)** · [Verify the extension](./SHA256SUMS)
-
 ## Install with one command
 
-Choose **one** method. [Claude Desktop can also use the extension without Terminal](#claude-desktop-without-terminal).
-
-For the commands below, use Node.js 20 or later, npm with npx, and Git. Run the command for your app in Terminal. If npm asks you to confirm the download, check that the repository is **StobCommunity/stob-cli**. Paste your invitation only at **Stob invitation (hidden)** and press Return. Nothing appears while you type.
+Use Node.js 20 or later, npm with npx, and Git. Run the command for your app in Terminal. If npm asks you to confirm the download, check that the repository is **StobCommunity/stob-cli**. The public installer registers a local planner. It cannot access a Stob account, submit orders, take payments or send messages.
 
 ### Claude Desktop on Mac
 
 Open Claude Desktop at least once, then quit it with Command-Q. Run this in Terminal.
 
 ```sh
-npx github:StobCommunity/stob-cli install
+npx github:StobCommunity/stob-cli install --public
 ```
 
 Reopen Claude Desktop.
@@ -35,7 +31,7 @@ Reopen Claude Desktop.
 With the `claude` command available, run this in Terminal.
 
 ```sh
-npx github:StobCommunity/stob-cli install --code
+npx github:StobCommunity/stob-cli install --public --code
 ```
 
 Start a new Claude Code session. Use `/mcp` to check that `stob` is connected.
@@ -45,7 +41,7 @@ Start a new Claude Code session. Use `/mcp` to check that `stob` is connected.
 Run this command on the computer where you use Codex.
 
 ```sh
-npx github:StobCommunity/stob-cli install --codex
+npx github:StobCommunity/stob-cli install --public --codex
 ```
 
 Start a new Codex session. Type `/mcp` and look for `stob`.
@@ -55,12 +51,34 @@ Start a new Codex session. Type `/mcp` and look for `stob`.
 Run this from a private Gateway dedicated to your business, as the Gateway user. Other authorised agents on that Gateway may also use the tools.
 
 ```sh
-npx github:StobCommunity/stob-cli install --openclaw
+npx github:StobCommunity/stob-cli install --public --openclaw
 ```
 
 Run `openclaw mcp doctor stob` and open a new private conversation. See the [Codex and OpenClaw instructions](./SETUP.md) for supported settings.
 
+### Plan your campaign
+
+Open a new conversation in your app. Paste this message.
+
+> Use Stob to plan my outreach. Ask me one question at a time about my offer and ideal buyer. Show me the follow-up schedule and monthly cost.
+
+Stob’s `plan_campaign` tool calculates the plan on your computer. It does not send the brief to Stob or store it between sessions. Your AI app may process and store the conversation under its own settings. Leave out contact lists, passwords and payment information.
+
+## Connect a business
+
+Live services require your existing private business code. If you installed the public planner, run this once in your own terminal to connect all Stob apps on that operating system account.
+
+```sh
+npx github:StobCommunity/stob-cli connect
+```
+
+Paste the code only at **Stob invitation (hidden)** and press Return. Restart your app, confirm the business and [start onboarding](#start-onboarding). Connecting does not upload your local draft or authorize spending.
+
+For a new installation with a business code, or to add an app to an already connected account, use your app’s install command above without `--public`. Your account stays protected. You can also [download the Claude Desktop extension](https://github.com/StobCommunity/stob-cli/raw/refs/heads/main/Stob-AI.mcpb) and [verify the extension](./SHA256SUMS).
+
 ### Claude Desktop without Terminal
+
+The separate desktop extension requires your existing business code. For free planning, use the [public terminal installer](#install-with-one-command).
 
 1. Download [Stob-AI.mcpb](https://github.com/StobCommunity/stob-cli/raw/refs/heads/main/Stob-AI.mcpb). Leave the file intact.
 2. In Claude Desktop, open **Settings → Desktop app**. Select **Manage** beside **Extensions**. In the older layout, open **Settings → Extensions**.
@@ -70,7 +88,7 @@ Run `openclaw mcp doctor stob` and open a new private conversation. See the [Cod
 
 ## Update a terminal installation
 
-If you used a terminal command to install Stob **1.1.2, 1.2.0, 1.3.0 or 1.5.0**, finish any open Stob requests. On the same computer, under the same account, run this once for all your connected apps.
+If you used a terminal command to install Stob **1.1.2, 1.2.0, 1.3.0, 1.5.0 or 1.6.0**, finish any open Stob requests. On the same computer, under the same account, run this once for all your connected apps.
 
 ```sh
 npx github:StobCommunity/stob-cli update
@@ -84,7 +102,7 @@ The updater accepts unmodified terminal installations of 1.1.2, 1.2.0, both rele
 
 If you lose an invitation or share it accidentally, ask Stob to revoke it immediately. Once Stob issues a replacement for your business, update each computer or Gateway where you use Stob. Replacing an invitation leaves your account, saved answers and billing unchanged.
 
-**Terminal installations of 1.1.2, 1.2.0, 1.3.0, 1.5.0 or 1.6.0** share one invitation across the connected apps on the same operating system account. Finish any active requests. From that account, run this once in a private terminal.
+**Terminal installations of 1.1.2, 1.2.0, 1.3.0, 1.5.0, 1.6.0 or 1.6.1** share one invitation across the connected apps on the same operating system account. Finish any active requests. From that account, run this once in a private terminal.
 
 ```sh
 npx github:StobCommunity/stob-cli renew
@@ -165,9 +183,9 @@ If your app cannot show the form, follow the [private terminal instructions](./S
 
 Enter your invitation only in the extension settings or the hidden installer prompt. Never paste it into chat, a command, a support ticket or a GitHub issue. Request a replacement from Stob.AI if you share it by accident.
 
-The terminal installer stores the invitation in a plaintext file accessible to your operating system account at `~/.stob-cli/invitation` (upgrades keep the original location). Software running under the same account may read it. Use a separate operating system account for each business. The desktop installer preserves existing server entries and backs up a pre-existing configuration before changing it. Claude Code registration uses your user scope. Installation does not check your invitation with Stob.
+For connected accounts, the terminal installer stores the invitation in a plaintext file accessible to your operating system account at `~/.stob-cli/invitation` (upgrades keep the original location). Software running under the same account may read it. Use a separate operating system account for each business. The desktop installer preserves existing server entries and backs up a pre-existing configuration before changing it. Claude Code registration uses your user scope. Installation does not check your invitation with Stob.
 
-When you use the tools, your details and confirmed answers go to `api.stob.ai` over HTTPS. Your agent receives your progress and quote. Private sign-in and checkout links requested through your agent appear in that conversation. Keep them out of shared messages and support tickets. Keep passwords, contact lists, card details and API keys out of the interview. If access fails, ask Stob.AI to check your invitation. Managed accounts may require administrator approval.
+When you use connected account tools, your details and confirmed answers go to `api.stob.ai` over HTTPS. Your agent receives your progress and quote. Private sign-in and checkout links requested through your agent appear in that conversation. Keep them out of shared messages and support tickets. Keep passwords, contact lists, card details and API keys out of the interview. If access fails, ask Stob.AI to check your invitation. Managed accounts may require administrator approval.
 
 [Claude Desktop extension instructions](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop) · [Claude Code MCP instructions](https://code.claude.com/docs/en/mcp)
 
@@ -178,10 +196,10 @@ The [terminal installer](./bin/stob-cli.cjs) and the extension run the same [loc
 Developers can run the checks using Node.js 22 or later and Python 3.11 or later on macOS or Linux. Customers can skip this step.
 
 ```sh
-node --test test-extension.cjs
+node --test test-extension.cjs test/public-install.test.cjs
 python3 -B test-installer.py
 python3 -B test-update.py
 python3 build.py
 ```
 
-The renewal and update tests read the original 1.1.2, 1.2.0, both 1.3.0 releases and 1.5.0 from local Git history. Use a full clone for those tests.
+The renewal and update tests read the original 1.1.2, 1.2.0, both 1.3.0 releases, 1.5.0 and 1.6.0 from local Git history. Use a full clone for those tests.

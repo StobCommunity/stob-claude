@@ -2,16 +2,16 @@
 
 **Already connected?** Open a private chat and say **“Use Stob to resume my onboarding.”** Stob checks your saved answers and continues with the next question. If access has expired, [replace your saved invitation](./README.md#replace-your-saved-invitation).
 
-**First time?** Have your private Stob invitation ready, then choose the command for your app. Use Terminal on macOS or Linux with Node.js 20 or later, npm, npx and Git. Check that your agent supports your version of Node.js. Use the same Stob Core installer for every supported app.
+**First time?** Choose the command below to plan outreach for free without an account. Use Terminal on macOS or Linux with Node.js 20 or later, npm with npx, and Git. Check that your agent supports your version of Node.js.
 
-If npm asks for permission to download the code, check that it names `StobCommunity/stob-cli`. Enter the invitation only when the installer displays **Stob invitation (hidden)**. Press Return. Keep it out of chat, shell commands, configuration files and tickets.
+If npm asks for permission to download the code, check that it names `StobCommunity/stob-cli`. For live account setup and adding apps to existing connected accounts, see [Connect a business](./README.md#connect-a-business).
 
 ## Codex CLI
 
 Run this from a private terminal on the computer where you use the `codex` command.
 
 ```sh
-npx github:StobCommunity/stob-cli install --codex
+npx github:StobCommunity/stob-cli install --public --codex
 ```
 
 Start a new Codex session and type `/mcp`. Look for `stob`. To check the registration from Terminal, run `codex mcp get stob`. This uses your local Codex user configuration. A cloud session on another machine needs its own connection.
@@ -21,7 +21,7 @@ Start a new Codex session and type `/mcp`. Look for `stob`. To check the registr
 Run this **on the Gateway machine, as the user that runs OpenClaw**, in the environment for the intended Gateway. Use a private Gateway dedicated to this business. Other eligible agents and sessions on the same Gateway can access configured tools.
 
 ```sh
-npx github:StobCommunity/stob-cli install --openclaw
+npx github:StobCommunity/stob-cli install --public --openclaw
 ```
 
 Run `openclaw mcp doctor stob` to check the configuration. Start a new private conversation. The installer leaves the Gateway running and skips the startup probe. It requests per-call prompts for OpenClaw's Codex runtime. Other runtimes apply their own tool policies.
@@ -30,7 +30,15 @@ Use a version with `openclaw mcp status --json` and support for `--no-probe` and
 
 ## First conversation
 
-Once installation succeeds, copy the message shown in Terminal into a new private chat with Codex or OpenClaw.
+Open a new conversation in Codex or OpenClaw and try this prompt.
+
+> Use Stob to plan my outreach. Ask me one question at a time about my offer and ideal buyer. Show me the follow-up schedule and monthly cost.
+
+The public planner works locally. Your AI app handles the conversation according to its settings. Stob receives no draft, and the planner cannot place orders or start outreach.
+
+## Connected onboarding
+
+To use the account features below, [connect your business](./README.md#connect-a-business) with its existing code. Restart the app and open a private chat.
 
 > Use Stob to onboard my business. Ask me one question at a time, configure my outreach strategy and show me my subscription price before requesting payment.
 
@@ -72,7 +80,7 @@ After checkout, ask **“Use Stob to check my payment status.”** If payment re
 
 ## Check or cancel in Terminal
 
-Use the same private terminal and operating system account that runs Stob. Versions 1.5.0 and 1.6.0 support these commands. Run them yourself. An agent should never type your consent. If your installation or account cannot use these commands, contact Stob billing support promptly. You can request cancellation or withdraw future payment permission directly through support.
+Use the same private terminal and operating system account that runs Stob. Versions 1.5.0, 1.6.0 and 1.6.1 support these commands. Run them yourself. An agent should never type your consent. If your installation or account cannot use these commands, contact Stob billing support promptly. You can request cancellation or withdraw future payment permission directly through support.
 
 Check the monthly price, renewal and paid-through dates without changing billing. For upgraded installs, use the local path shown by `npx github:StobCommunity/stob-cli --help`.
 
@@ -109,7 +117,7 @@ Restart the connected apps or have the Gateway owner restart the Stob connection
 
 ## Update troubleshooting
 
-To [update a 1.1.2, 1.2.0, 1.3.0 or 1.5.0 terminal installation](./README.md#update-a-terminal-installation), use the same machine and operating system account as before. For OpenClaw this means the Gateway host. Finish any active Stob requests, then run this in Terminal.
+To [update a 1.1.2, 1.2.0, 1.3.0, 1.5.0 or 1.6.0 terminal installation](./README.md#update-a-terminal-installation), use the same machine and operating system account as before. For OpenClaw this means the Gateway host. Finish any active Stob requests, then run this in Terminal.
 
 ```sh
 npx github:StobCommunity/stob-cli update
@@ -122,8 +130,8 @@ If the version is unsupported, the files have changed or the updater reports a r
 ## Privacy and troubleshooting
 
 - Registration adds a local MCP server named `stob` with absolute paths to Node and the installed launcher. The installer leaves an existing `stob` entry alone. If you already see it, check that the paths belong to your installation before using it.
-- All terminal installs for one operating system user share the same business. To connect a second supported agent on that account, use the same release and invitation. Update older releases before adding another agent.
-- The local launcher keeps the invitation in a plaintext file at `~/.stob-cli/invitation` (upgrades keep the original location) with owner-only permissions. Programs running as that user can read it. Use a dedicated operating system account for each business.
+- All connected terminal installs for one operating system user share the same business. To connect a second supported agent on that account, use the same release and invitation. Update older releases before adding another agent.
+- For connected accounts, the local launcher keeps the invitation in a plaintext file at `~/.stob-cli/invitation` (upgrades keep the original location) with owner-only permissions. Programs running as that user can read it. Use a dedicated operating system account for each business.
 - If a status check fails, ask Stob to verify your invitation. Never share the invitation or a payment link for troubleshooting.
 
 See the [Codex MCP guide](https://developers.openai.com/codex/mcp) and the [OpenClaw MCP registry guide](https://docs.openclaw.ai/cli/mcp/registry).

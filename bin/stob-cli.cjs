@@ -21,18 +21,24 @@ const launcher = legacy ? 'bin/stob-claude.cjs' : 'bin/stob-cli.cjs';
 const wrapper = path.join(dir, launcher);
 const localName = path.basename(dir);
 const tokenFile = path.join(dir, 'invitation');
+const planFile = path.join(dir, 'planning');
+const localMode = 'local-planning-v1\n';
 const packageDir = path.dirname(__dirname);
 const files = {
-  'extension/server/index.js': 'eaf861c6563d895cfabab575c0977ac612c66bd6b8d2f2cd399e36169fbc5104',
-  'extension/manifest.json': '4843980fe90641394eb223fd34f31eca6381f3c7fb747eb66659595b4e6029f2'
+  'extension/server/index.js': '267bf200ad7891e7d2bdcd560712bc924b4dd2eb50fd6bb3f5ccd8f85169ad48',
+  'extension/manifest.json': 'ae35d820d0416254973e91688128869d3bb2361eed9f2c2a23209ba52526e605'
 };
 const subdirs = ['bin', 'extension', 'extension/server'];
 const usage = `Stob.AI onboarding · Node.js 20 or newer
+  stob-cli install --public [app flag]   Plan for free without an account
+  stob-cli connect                Connect an existing business to a public installation
+
+Connected setup (requires a private business code):
   stob-cli install                Claude Desktop on macOS (open once, then fully quit)
   stob-cli install --code         Claude Code for this user (requires the claude command)
   stob-cli install --codex        Local Codex CLI for this user (requires the codex command)
   stob-cli install --openclaw     OpenClaw on a private Gateway host (requires the openclaw command)
-  stob-cli update                 Update an unmodified 1.1.2, 1.2.0, 1.3.0 or 1.5.0 terminal installation
+  stob-cli update                 Update an unmodified 1.1.2, 1.2.0, 1.3.0, 1.5.0 or 1.6.0 terminal installation
   stob-cli renew                  Save a replacement invitation from Stob for this business
   node ~/${localName}/${launcher} billing approve-domains
   node ~/${localName}/${launcher} billing checkout
@@ -40,7 +46,10 @@ const usage = `Stob.AI onboarding · Node.js 20 or newer
   node ~/${localName}/${launcher} billing cancel
   stob-cli --help
 
-Type the invitation only at the hidden terminal prompt. It stays in a private
+For --public, omit the app flag for Claude Desktop or add --code, --codex or --openclaw.
+Public planning runs locally. No Stob account, code or payment needed.
+
+For a connected business, type the invitation only at the hidden terminal prompt. It stays in a private
 file under ~/${localName}. Setup does not contact Stob or verify service access.
 Start a private chat after setup. You can pause and resume with the same invitation.
 Review the outreach plan, monthly price and any one-time costs before checkout.
@@ -88,6 +97,10 @@ function installed() {
   directory(dir, true);
   for (const sub of subdirs) directory(path.join(dir, sub), true);
   for (const name of Object.keys(files)) verify(name, read(path.join(dir,name), true));
+  if (info(planFile)) {
+    check(!info(tokenFile) && updateFile(planFile,'planning').equals(Buffer.from(localMode)));
+    return null;
+  }
   return valid(read(tokenFile, true).toString('utf8'));
 }
 
@@ -269,10 +282,15 @@ const supported = [{
   'extension/manifest.json': 'c0618a0227f4f9fa9fecbee0b395866cd9287fdc120ade6c6d16ed45bd5ad1b5',
   'package.json': '47605ec5fc117ed8e2e20f4a160d9341a6d8a9f10a8b3c5d3c17a4d43a18b72b',
   'bin/stob-claude.cjs': 'fb233afc39259d5accf3d4de8559d81647b76d13d11b35b63c70dc13d8490f54'
+},{
+  'extension/server/index.js': 'eaf861c6563d895cfabab575c0977ac612c66bd6b8d2f2cd399e36169fbc5104',
+  'extension/manifest.json': '4843980fe90641394eb223fd34f31eca6381f3c7fb747eb66659595b4e6029f2',
+  'package.json': '9d27b64fdabf69a82a336227143f158a7dd9c1b2ebff36ddc3c2945b35d44918',
+  [launcher]: '621f0f535bbfd188b4863c9927ca82a2b82b5c6f48cb3107a1127d9ce570df0b'
 }];
 const updateDir = dir + '.update';
 const digest = data => createHash('sha256').update(data).digest('hex');
-const updateError = 'Use an unmodified 1.1.2, 1.2.0, 1.3.0, 1.5.0 or 1.6.0 terminal installation or contact Stob.';
+const updateError = 'Use an unmodified 1.1.2, 1.2.0, 1.3.0, 1.5.0, 1.6.0 or 1.6.1 terminal installation or contact Stob.';
 const modeFor = name => name === launcher ? 0o700 : 0o600;
 function updateFile(file,name) {
   check((info(file)?.mode & 0o7777) === modeFor(name), updateError);
@@ -280,7 +298,8 @@ function updateFile(file,name) {
 }
 function updateState(bundle) {
   const names = Object.keys(bundle);
-  const paths = [...subdirs,...names,'invitation'];
+  const planning = !!info(planFile);
+  const paths = [...subdirs,...names,planning ? 'planning' : 'invitation'];
   for (const sub of ['',...subdirs]) {
     const base = path.join(dir,sub);
     directory(base,true);
@@ -288,18 +307,19 @@ function updateState(bundle) {
     check((info(base).mode & 0o7777) === 0o700 &&
           JSON.stringify(fs.readdirSync(base).sort()) === JSON.stringify(expected.sort()),updateError);
   }
-  const invitation = digest(valid(updateFile(tokenFile,'invitation').toString('utf8')));
+  if (planning) check(updateFile(planFile,'planning').equals(Buffer.from(localMode)),updateError);
+  const invitation = planning ? null : digest(valid(updateFile(tokenFile,'invitation').toString('utf8')));
   const bytes = names.map(n => updateFile(path.join(dir,n),n));
   const current = names.every((n,i) => bytes[i].equals(bundle[n]));
-  const previous = legacy && supported.find(release => names.every((n,i) => digest(bytes[i]) === release[n]));
+  const previous = !planning && supported.find(release => names.every((n,i) => digest(bytes[i]) === release[n]));
   check(current || previous,updateError);
   return {current,invitation,previous,launcher:digest(bytes[names.indexOf(launcher)])};
 }
 
 function checkedBundle() {
   const bundle = sourceBundle();
-  check(digest(bundle['package.json']) === '9d27b64fdabf69a82a336227143f158a7dd9c1b2ebff36ddc3c2945b35d44918' &&
-        JSON.parse(bundle['extension/manifest.json']).version === '1.6.0',updateError);
+  check(digest(bundle['package.json']) === '4457ed7358d4803461b79879880fd48d02235e42f734c828a9753f896122ec36' &&
+        JSON.parse(bundle['extension/manifest.json']).version === '1.6.1',updateError);
   return bundle;
 }
 
@@ -312,6 +332,7 @@ async function renew() {
   const busy = 'A Stob update or recovery folder exists. Contact Stob before retrying.';
   check(!info(updateDir),busy);
   const prior = updateState(bundle);
+  check(prior.invitation, 'Use connect to link your business to a public installation.');
   const oldFile = info(tokenFile);
   console.error('This replaces the saved invitation for every Stob terminal connection on this account.');
   console.error('Continue only with a replacement from Stob for the same business. Press Return to cancel.');
@@ -358,7 +379,7 @@ function update() {
   const initial = updateState(bundle);
   const busy = 'Another update or recovery folder exists. Check with Stob before retrying.';
   check(!info(updateDir),busy);
-  if (initial.current) return console.log('Stob.AI 1.6.0 is already installed.');
+  if (initial.current) return console.log('Stob.AI 1.6.1 is already installed.');
   const previous = initial.previous;
   const plan = Object.keys(previous).map((name,i) => ({
     name, target:path.join(dir,name), stage:path.join(updateDir,'new-'+i), backup:path.join(updateDir,'old-'+i)
@@ -407,19 +428,58 @@ function update() {
       } catch { console.error('Contact Stob about the remaining Stob update folder.'); }
     }
   }
-  console.log('Stob.AI updated to 1.6.0. Restart your app and ask Stob to resume onboarding.');
+  console.log('Stob.AI updated to 1.6.1. Restart your app and ask Stob to resume onboarding.');
 }
 
-async function install(option) {
+// Link an account only from an interactive terminal. Never reuse a credential
+// from the environment, overwrite an existing account or submit a draft.
+async function connectAccount() {
+  const bundle = checkedBundle();
+  const verifyPlan = () => {
+    const state = updateState(bundle);
+    check(state.current && state.invitation === null,'Use connect only on a public planning installation.');
+  };
+  check(!info(updateDir),'Finish the current update first.');
+  verifyPlan();
+  console.error('This will connect all Stob apps on this operating system account to one business.');
+  const token = valid(await prompt());
+  fs.mkdirSync(updateDir,{mode:0o700});
+  const stage = path.join(updateDir,'access');
+  try {
+    verifyPlan();
+    writeNew(stage,token);
+    check(updateFile(stage,'invitation').equals(Buffer.from(token)));
+    const staged = info(stage);
+    fs.linkSync(stage,tokenFile); // Refuse an existing file.
+    try {
+      fs.unlinkSync(stage);
+      fs.unlinkSync(planFile);
+    } catch (err) {
+      const target = info(tokenFile);
+      if (target && target.ino === staged.ino && target.dev === staged.dev) fs.unlinkSync(tokenFile);
+      throw err;
+    }
+  } finally {
+    if (info(stage)) fs.unlinkSync(stage);
+    fs.rmdirSync(updateDir);
+  }
+  console.log('Restart your app. Ask Stob to check your business before continuing. No draft has been uploaded.');
+}
+
+async function install(option, planning) {
   check(!info(updateDir),'A Stob update is pending. Check with Stob before installing.');
   const connect = !option ? desktop() : option === '--code' ? code : register(option.slice(2));
   const current = info(dir);
   const bundle = checkedBundle();
   const starter = JSON.parse(bundle['extension/manifest.json']).prompts[0].text;
   if (current) {
-    check(updateState(bundle).current, 'A different Stob version is installed. Update it before installing.');
+    const state = updateState(bundle);
+    check(state.current, 'A different Stob version is installed. Update it before installing.');
+    check(planning === (state.invitation === null), planning ?
+      'A business is already connected. Use the connected installation guide to add another app.' :
+      'A public planner is installed. Use connect to link your business.');
   }
-  const token = valid(await prompt());
+  const token = planning ? null : valid(await prompt());
   if (current) {
     check(installed() === token, 'A different Stob invitation is installed. Use renew for a replacement from Stob.');
     connect();
@@ -429,7 +489,8 @@ async function install(option) {
       for (const sub of subdirs) fs.mkdirSync(path.join(dir, sub), {mode:0o700});
       for (const [name, data] of Object.entries(bundle))
         writeNew(path.join(dir,name), data, name.startsWith('bin/') ? 0o700 : 0o600);
-      writeNew(tokenFile, token);
+      if (planning) writeNew(planFile,localMode);
+      else writeNew(tokenFile, token);
       connect();
     } catch (error) {
       fs.rmSync(dir, {recursive:true,force:true});
@@ -443,6 +504,12 @@ async function install(option) {
     '--openclaw': ['OpenClaw', 'Run openclaw mcp doctor stob and start a new private session.']
   }[option || 'desktop'];
   console.log('Stob.AI installed locally for ' + client + '. ' + next);
+  if (planning) {
+    console.log('Plan for free in your app. Your draft stays in the conversation and is not sent to Stob.');
+    console.log('Live services require a connected business. Installation places no orders and sends no outreach.');
+    console.log('\nUse Stob to plan my outreach. Ask me one question at a time about my offer and ideal buyer. Show me the follow-up schedule and monthly cost.\n');
+    return;
+  }
   console.log('Stob checks your invitation on first use. Keep the invitation out of chat.');
   console.log('Start with your business name. Have one example of an ideal customer in mind.');
   console.log('You can review the plan and price without paying or sending any messages.');
@@ -459,27 +526,33 @@ async function main(args) {
   directory(home);
   check(!(legacy && info(newDir)), 'Two Stob installations found. Contact Stob before continuing.');
   check(!info((legacy ? newDir : legacyDir) + '.update'), 'A Stob recovery folder exists. Contact Stob before continuing.');
-  if (args.length === 1 && ['update','renew'].includes(args[0])) {
+  if (args.length === 1 && ['update','renew','connect'].includes(args[0])) {
     process.umask(0o077);
+    if (args[0] === 'connect') return connectAccount();
     return args[0] === 'renew' ? renew() : update();
   }
   if (!args.length && __filename === wrapper) {
-    process.env.STOB_INVITATION = installed();
-    return require('../extension/server/index.js').start();
+    const token = installed();
+    if (token !== null) process.env.STOB_INVITATION = token;
+    return require('../extension/server/index.js').start(token === null);
   }
   if (args[0] === 'billing' && __filename === wrapper) {
     check(args.length === 2 && ['approve-domains','checkout','subscription','cancel'].includes(args[1]), usage);
     check(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY,
           'Review billing directly in your private terminal.');
-    process.env.STOB_INVITATION = installed();
+    const token = installed();
+    check(token, 'Billing requires a connected business.');
+    process.env.STOB_INVITATION = token;
     try { await require('../extension/server/index.js').terminal(args[1] === 'cancel' ? 'cancel_subscription' : args[1].replace('-','_')); }
     catch { throw new SetupError('Billing unconfirmed. Check your subscription or contact Stob before retrying.'); }
     return;
   }
-  check(args[0] === 'install' && (args.length === 1 ||
-        (args.length === 2 && ['--code','--codex','--openclaw'].includes(args[1]))), usage);
+  const planning = args[1] === '--public';
+  const flags = args.slice(planning ? 2 : 1);
+  check(args[0] === 'install' && (flags.length === 0 ||
+        (flags.length === 1 && ['--code','--codex','--openclaw'].includes(flags[0]))), usage);
   process.umask(0o077);
-  await install(args[1]);
+  await install(flags[0],planning);
 }
 
 main(process.argv.slice(2)).catch(err => {
